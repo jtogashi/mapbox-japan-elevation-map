@@ -7,6 +7,7 @@
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet" />
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
   <script src="config.js"></script>
+  <script src="js/terrain-dem.js"></script>
   <style>
     html, body, #map { margin: 0; height: 100%; }
     .panel {
@@ -49,8 +50,8 @@
       zoom: 10
     });
 
-    const DEM_URL = (z, x, y) =>
-      `https://api.mapbox.com/v4/mapbox.mapbox-terrain-dem-v1/${z}/${x}/${y}.pngraw?access_token=${mapboxgl.accessToken}`;
+    const TD = window.TerrainDem;
+    const DEM_URL = (z, x, y) => TD.demTileUrl(z, x, y, mapboxgl.accessToken);
     const TILE_SIZE = 256;
     const FILL_RGB = [30, 100, 255];
 
@@ -68,11 +69,7 @@
       const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(bmp, 0, 0, TILE_SIZE, TILE_SIZE);
-      const px = ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data;
-      const elev = new Float32Array(TILE_SIZE * TILE_SIZE);
-      for (let i = 0; i < elev.length; i++) {
-        elev[i] = -10000 + (px[i * 4] * 65536 + px[i * 4 + 1] * 256 + px[i * 4 + 2]) * 0.1;
-      }
+      const elev = TD.decodeTerrainRgb(ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data);
       if (elevCache.size > 500) elevCache.delete(elevCache.keys().next().value);
       elevCache.set(key, elev);
       return elev;
@@ -81,15 +78,7 @@
     // Paint pixels at or below the threshold; everything else stays transparent
     function colorize(elev) {
       const out = new ImageData(TILE_SIZE, TILE_SIZE);
-      const d = out.data;
-      for (let i = 0; i < elev.length; i++) {
-        if (elev[i] <= threshold) {
-          d[i * 4] = FILL_RGB[0];
-          d[i * 4 + 1] = FILL_RGB[1];
-          d[i * 4 + 2] = FILL_RGB[2];
-          d[i * 4 + 3] = 255;
-        }
-      }
+      TD.colorizeBelow(elev, threshold, FILL_RGB, out.data);
       return out;
     }
 
@@ -147,17 +136,9 @@
     // Look up the DEM pixel under a point at the source's max zoom (z14, ~10 m/px)
     async function elevationAt(lngLat) {
       const z = 14;
-      const scale = 2 ** z * TILE_SIZE;
-      const lat = Math.max(-85.0511, Math.min(85.0511, lngLat.lat));
-      const sinLat = Math.sin(lat * Math.PI / 180);
-      const px = (lngLat.lng + 180) / 360 * scale;
-      const py = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
-      const x = Math.floor(px / TILE_SIZE);
-      const y = Math.floor(py / TILE_SIZE);
+      const { x, y, col, row } = TD.tilePixel(lngLat, z, TILE_SIZE);
       const elev = await loadElevation(z, x, y);
       if (!elev) return null;
-      const col = Math.min(TILE_SIZE - 1, Math.floor(px - x * TILE_SIZE));
-      const row = Math.min(TILE_SIZE - 1, Math.floor(py - y * TILE_SIZE));
       return elev[row * TILE_SIZE + col];
     }
 

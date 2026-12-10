@@ -29,6 +29,10 @@ mapbox-japan-elevation-raster-map/
 ├── dem10b-raster.html           # 南西諸島 10B（z13）のラスタービューア。dem5a-raster.html と同じ作り（設定の REGIONS だけが違う）
 ├── dem5a-vs-dem1a-vector.html   # 533946 の 5m と 1m のベクタータイルセット（標高帯ポリゴン）を比較（スワイプ／左右並べ、カメラ連動）
 ├── mapbox-terrain-dem-raster.html   # ユーザーが以前作ったもの（Mapbox Terrain-DEM v1 をデコードして H 以下を塗る）
+├── js/                          # ページの計算部分（DOM と地図を使わない関数）。各ページが <script> で読み、テストは Node で読む
+│   ├── raster-viewer.js         # dem5a-raster.html と dem10b-raster.html の共通部分（色・凡例・範囲・カーソル位置の値の取り出しなど）
+│   ├── vector-compare.js        # dem5a-vs-dem1a-vector.html の標高帯と式
+│   └── terrain-dem.js           # mapbox-terrain-dem-raster.html の Terrain-RGB のデコードとタイル座標
 ├── config.example.js   # Mapbox トークンの設定の見本。config.js にコピーして使う
 ├── config.js           # 実際のトークン（git の対象外）。各ページが読み込む
 ├── data/                        # 元データ（国土地理院の zip）。重いので git 管理の対象外にする想定
@@ -43,7 +47,8 @@ mapbox-japan-elevation-raster-map/
 ├── scripts/
 │   ├── fgd_zip_to_tif.py        # zip を展開せずに読み、2 次メッシュごとの GeoTIFF にする（標高で切る・切った所に決まった値を入れる・粗くする・並列）
 │   └── fgd_dem_to_asc.py        # GML → ESRI ASCII グリッド（正規表現で読むので XSD は不要）
-├── tests/                       # scripts/ のテスト（unittest。合成した小さな GML・zip・asc で動かす）
+├── tests/                       # scripts/ とレシピのテスト（unittest。合成した小さな GML・zip で動かす）
+│   └── js/                      # js/ のテスト（node --test）
 ├── build/
 │   ├── asc5m/                   # 533946 の 5A を変換した ASCII グリッド（100 本）
 │   ├── dem5m.vrt / dem5m.tif    # 533946 の 5A を 1 枚にしたもの
@@ -296,8 +301,17 @@ build/japan-mark50/run_publish.sh p1-kyushu p2-chubu-w p3-kinki p4-kanto-tohoku 
 ### テスト
 ```
 /opt/homebrew/opt/python@3.13/bin/python3.13 -m unittest discover -s tests -v
+node --test tests/js/*.test.js
 ```
-- `scripts/` を変えたら実行してください。数秒で終わり、`data/` と `build/` には触りません。
+- 1 行目は `scripts/` とレシピ、2 行目は `js/` のテストです。`scripts/`・`recipes/`・`js/` を変えたら実行してください。どちらも数秒〜10 秒ほどで終わり、`data/` と `build/` には触りません。
 - numpy・GDAL を使うテストは、それらが入っていない `python3` で実行すると skip されます。全部を動かすには上の `python3.13` を使います。
+- レシピのテスト（`tests/test_recipes.py`）は `tilesets validate-recipe` で全レシピを Tilesets API に検証させます。`tilesets` コマンドと `MAPBOX_ACCESS_TOKEN` がないと skip されます。`validate-recipe` は不正なレシピでも終了コード 0 を返すので、出力の `"valid"` を見ています。
+- Node は 22 で、npm のパッケージは使っていません（`node:test` だけ）。Node 22 の `--test` はフォルダを受け付けないので、上のようにファイルのパターンで渡します。
+- `js/` の関数はページの中で `RasterViewer`・`VectorCompare`・`TerrainDem` として使います。ページに地図や画面の操作だけを残し、計算は `js/` に置くと、テストを書けます。
+- `js/` に切り出したとき（2026-12-10）、4 ページとも切り出す前と後で、スタイルの式・凡例・範囲・表示する値が一致することをブラウザで確かめました。
 - テストを足したときに見つかって直したこと（2026-12-10）:
   - `fgd_zip_to_tif.py`: 格子の幅や高さを割り切れない `--factor`（例: 1125×750 の 10B に `--factor 2`）は、reshape のエラーではなく、原因が分かるメッセージで止まるようにしました。オプションの誤りは、出力フォルダを作る前に検出します。
+- テストを足したときに見つかり、まだ直していないこと（どれも普段の使い方では起きません）:
+  - `dem5a-raster.html` / `dem10b-raster.html`: H を -10m より下にすると（数値の欄には入力できます）、「H 以下」でも「浸水深」でも塗りが正しくなくなります。-10m より低い値は色表の端（-10m）に寄せて塗られるためです。
+  - `dem5a-raster.html`: 標高帯の区切りに 50m より大きい値を入れると、塗られない帯（例: 「60m 以上」）も凡例に出ます。50m 超は灰色の 1 区分で塗るためです。
+  - `dem5a-vs-dem1a-vector.html`: タイルセットの情報を読み込む前の一瞬、状態の表示が「読み込み中…」ではなく「タイル z0〜22」になります。ソースの minzoom・maxzoom の初期値が 0 と 22 だからです。

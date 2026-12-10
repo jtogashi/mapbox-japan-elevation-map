@@ -25,11 +25,12 @@ W, S = 123.0, 24.0
 E, N = W + 7.5 / 60, S + 5 / 60
 
 
-def quarter_tiles():
-  """Two 3 x 2 GML tiles: the NW and SE quarters of MESH, giving a 6 x 4 mesh grid."""
-  mid_lon, mid_lat = (W + E) / 2, (S + N) / 2
-  nw = make_gml((mid_lat, W), (N, mid_lon), 3, 2, [1, 2, 3, 4, 5, -9999])
-  se = make_gml((S, mid_lon), (mid_lat, E), 3, 2, [60, 70, 80, 90, 100, 110])
+def quarter_tiles(mesh=MESH):
+  """Two 3 x 2 GML tiles: the NW and SE quarters of a mesh, giving a 6 x 4 mesh grid."""
+  w, s, e, n = m.zip_extent(mesh)
+  mid_lon, mid_lat = (w + e) / 2, (s + n) / 2
+  nw = make_gml((mid_lat, w), (n, mid_lon), 3, 2, [1, 2, 3, 4, 5, -9999])
+  se = make_gml((s, mid_lon), (mid_lat, e), 3, 2, [60, 70, 80, 90, 100, 110])
   return {"a/nw.xml": nw, "a/se.xml": se, "a/readme.txt": "not a grid"}
 
 
@@ -102,6 +103,14 @@ class BuildMeshTest(unittest.TestCase):
     grid, _ = m.build_mesh(path)
     self.assertEqual(grid[0, :3].tolist(), [NODATA, NODATA, 7])
     self.assertEqual(grid[1, :3].tolist(), [8, NODATA, NODATA])
+
+  def test_start_point_past_the_tile_is_ignored(self):
+    # startPoint beyond the 3 x 2 tile: nothing to place, and no crash.
+    mid_lon, mid_lat = (W + E) / 2, (S + N) / 2
+    tile = make_gml((mid_lat, W), (N, mid_lon), 3, 2, [7, 8], start=(0, 5))
+    path = make_zip(os.path.join(self.tmp.name, MESH), {"t.xml": tile})
+    grid, _ = m.build_mesh(path)
+    self.assertTrue((grid == NODATA).all())
 
   def test_zip_without_gml_gives_no_grid(self):
     path = make_zip(os.path.join(self.tmp.name, MESH), {"readme.txt": "x"})
@@ -207,6 +216,11 @@ class ParseArgsTest(unittest.TestCase):
     self.assertIn("--factor", self.parse_error(["out", MESH, "--factor", "0"]))
     self.assertIn("--jobs", self.parse_error(["out", MESH, "--jobs", "0"]))
 
+  def test_bbox_needs_four_numbers(self):
+    self.assertIn("--bbox", self.parse_error(["out", MESH, "--bbox", "1", "2", "3"]))
+    a = m.parse_args(["out", MESH, "--bbox", "1", "2", "3", "4"])
+    self.assertEqual(a.bbox, [1, 2, 3, 4])
+
   def test_bad_zip_name_is_rejected_up_front(self):
     self.assertIn("not an FG-GML", self.parse_error(["out", "dem.zip"]))
 
@@ -221,8 +235,8 @@ class CliTest(unittest.TestCase):
 
   def test_bbox_selects_meshes_and_reports_progress(self):
     inside = make_zip(os.path.join(self.tmp.name, MESH), quarter_tiles())
-    outside = make_zip(os.path.join(self.tmp.name, "FG-GML-533945-DEM5A-20250101.zip"),
-                       quarter_tiles())
+    other = "FG-GML-533945-DEM5A-20250101.zip"
+    outside = make_zip(os.path.join(self.tmp.name, other), quarter_tiles(other))
     out = os.path.join(self.tmp.name, "out")
     r = self.run_cli(out, inside, outside, "--bbox", "122.9", "23.9", "123.2", "24.2",
                      "--jobs", "1")
@@ -230,6 +244,15 @@ class CliTest(unittest.TestCase):
     self.assertIn("1 meshes", r.stderr)
     self.assertIn("1/1 done, 1 written", r.stderr)
     self.assertEqual(os.listdir(out), [MESH.replace(".zip", ".tif")])
+
+  def test_parallel_jobs_write_every_mesh(self):
+    names = [MESH, "FG-GML-362301-DEM5A-20250101.zip", "FG-GML-362310-DEM5A-20250101.zip"]
+    zips = [make_zip(os.path.join(self.tmp.name, n), quarter_tiles(n)) for n in names]
+    out = os.path.join(self.tmp.name, "out")
+    r = self.run_cli(out, *zips, "--jobs", "2")
+    self.assertEqual(r.returncode, 0, r.stderr)
+    self.assertIn("3/3 done, 3 written", r.stderr)
+    self.assertEqual(sorted(os.listdir(out)), sorted(n.replace(".zip", ".tif") for n in names))
 
   def test_invalid_options_fail_before_creating_out_dir(self):
     out = os.path.join(self.tmp.name, "out")
