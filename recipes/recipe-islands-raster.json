@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "type": "rasterarray",
+  "sources": [
+    {
+      "uri": "mapbox://tileset-source/jtogashi/tsunami-islands-raster"
+    }
+  ],
+  "minzoom": 5,
+  "maxzoom": 14,
+  "layers": {
+    "elevation": {
+      "tilesize": 512,
+      "buffer": 1,
+      "resampling": "nearest",
+      "offset": -100,
+      "scale": 0.01,
+      "units": "m",
+      "input_no_data_value": -9999
+    }
+  }
+}

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>標高3m以下エリア（Mapbox Terrain-DEM）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet" />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
+  <script src="config.js"></script>
+  <style>
+    html, body, #map { margin: 0; height: 100%; }
+    .panel {
+      position: absolute; top: 12px; left: 12px; z-index: 1;
+      background: rgba(255, 255, 255, 0.95); padding: 10px 14px; border-radius: 6px;
+      font: 13px/1.5 system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    .panel label { display: block; margin-top: 6px; }
+    .panel input { width: 180px; vertical-align: middle; }
+    .swatch { display: inline-block; width: 12px; height: 12px; background: #1e64ff; margin-right: 4px; vertical-align: -1px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="panel">
+    <div><span class="swatch"></span><b>標高 <span id="thVal">3.0</span> m 以下</b></div>
+    <label>しきい値
+      <input id="th" type="range" min="0" max="10" step="0.5" value="3" />
+    </label>
+    <label>不透明度
+      <input id="op" type="range" min="0" max="1" step="0.05" value="0.6" />
+    </label>
+    <div style="margin-top:6px">リサンプリング
+      <label style="display:inline;margin-left:6px"><input type="radio" name="resampling" value="linear" checked style="width:auto" /> linear</label>
+      <label style="display:inline;margin-left:6px"><input type="radio" name="resampling" value="nearest" style="width:auto" /> nearest</label>
+    </div>
+  </div>
+
+  <script>
+    // Token comes from config.js (not committed; copy config.example.js)
+    mapboxgl.accessToken = window.MAPBOX_ACCESS_TOKEN;
+
+    // Rough bounding box of Japan; DEM tiles are only requested inside it
+    const JAPAN_BOUNDS = [122.0, 20.0, 154.0, 46.0];
+
+    const map = new mapboxgl.Map({
+      container: 'map',
+      style: 'mapbox://styles/mapbox/light-v11',
+      center: [139.8, 35.65],
+      zoom: 10
+    });
+
+    const DEM_URL = (z, x, y) =>
+      `https://api.mapbox.com/v4/mapbox.mapbox-terrain-dem-v1/${z}/${x}/${y}.pngraw?access_token=${mapboxgl.accessToken}`;
+    const TILE_SIZE = 256;
+    const FILL_RGB = [30, 100, 255];
+
+    let threshold = 3;
+    // Decoded elevations per tile, so changing the threshold only recolours
+    const elevCache = new Map();
+
+    // Fetch a Terrain-DEM tile and decode it to metres: h = -10000 + (R*65536 + G*256 + B) * 0.1
+    async function loadElevation(z, x, y, signal) {
+      const key = `${z}/${x}/${y}`;
+      if (elevCache.has(key)) return elevCache.get(key);
+      const res = await fetch(DEM_URL(z, x, y), { signal });
+      if (!res.ok) return null;
+      const bmp = await createImageBitmap(await res.blob());
+      const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0, TILE_SIZE, TILE_SIZE);
+      const px = ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data;
+      const elev = new Float32Array(TILE_SIZE * TILE_SIZE);
+      for (let i = 0; i < elev.length; i++) {
+        elev[i] = -10000 + (px[i * 4] * 65536 + px[i * 4 + 1] * 256 + px[i * 4 + 2]) * 0.1;
+      }
+      if (elevCache.size > 500) elevCache.delete(elevCache.keys().next().value);
+      elevCache.set(key, elev);
+      return elev;
+    }
+
+    // Paint pixels at or below the threshold; everything else stays transparent
+    function colorize(elev) {
+      const out = new ImageData(TILE_SIZE, TILE_SIZE);
+      const d = out.data;
+      for (let i = 0; i < elev.length; i++) {
+        if (elev[i] <= threshold) {
+          d[i * 4] = FILL_RGB[0];
+          d[i * 4 + 1] = FILL_RGB[1];
+          d[i * 4 + 2] = FILL_RGB[2];
+          d[i * 4 + 3] = 255;
+        }
+      }
+      return out;
+    }
+
+    const lowElevationSource = {
+      type: 'custom',
+      dataType: 'raster',
+      tileSize: TILE_SIZE,
+      minzoom: 0,
+      maxzoom: 14,
+      bounds: JAPAN_BOUNDS,
+      async loadTile({ z, x, y }, { signal }) {
+        try {
+          const elev = await loadElevation(z, x, y, signal);
+          return elev ? colorize(elev) : undefined;
+        } catch (e) {
+          if (e.name !== 'AbortError') console.warn(e);
+          return undefined;
+        }
+      }
+    };
+
+    map.on('load', () => {
+      map.addSource('low-elevation', lowElevationSource);
+      // Insert below the "water" layer so sea areas (elevation 0 in the DEM) are masked by the basemap water
+      map.addLayer({
+        id: 'low-elevation',
+        type: 'raster',
+        source: 'low-elevation',
+        paint: {
+          'raster-opacity': 0.6,
+          'raster-fade-duration': 0,
+          // Resampling of the colourised tile image when it is scaled on screen
+          'raster-resampling': document.querySelector('input[name="resampling"]:checked').value
+        }
+      }, 'water');
+    });
+
+    const th = document.getElementById('th');
+    const op = document.getElementById('op');
+    th.addEventListener('input', () => {
+      threshold = Number(th.value);
+      document.getElementById('thVal').textContent = threshold.toFixed(1);
+      // update() is injected by GL JS and reloads all tiles of the custom source
+      if (lowElevationSource.update) lowElevationSource.update();
+    });
+    op.addEventListener('input', () => {
+      if (map.getLayer('low-elevation')) map.setPaintProperty('low-elevation', 'raster-opacity', Number(op.value));
+    });
+    document.querySelectorAll('input[name="resampling"]').forEach((el) => {
+      el.addEventListener('change', () => {
+        if (map.getLayer('low-elevation')) map.setPaintProperty('low-elevation', 'raster-resampling', el.value);
+      });
+    });
+
+    // Look up the DEM pixel under a point at the source's max zoom (z14, ~10 m/px)
+    async function elevationAt(lngLat) {
+      const z = 14;
+      const scale = 2 ** z * TILE_SIZE;
+      const lat = Math.max(-85.0511, Math.min(85.0511, lngLat.lat));
+      const sinLat = Math.sin(lat * Math.PI / 180);
+      const px = (lngLat.lng + 180) / 360 * scale;
+      const py = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+      const x = Math.floor(px / TILE_SIZE);
+      const y = Math.floor(py / TILE_SIZE);
+      const elev = await loadElevation(z, x, y);
+      if (!elev) return null;
+      const col = Math.min(TILE_SIZE - 1, Math.floor(px - x * TILE_SIZE));
+      const row = Math.min(TILE_SIZE - 1, Math.floor(py - y * TILE_SIZE));
+      return elev[row * TILE_SIZE + col];
+    }
+
+    const popup = new mapboxgl.Popup({ closeButton: true, maxWidth: '240px' });
+    map.on('click', async (e) => {
+      popup.setLngLat(e.lngLat).setHTML('標高を取得中…').addTo(map);
+      try {
+        const h = await elevationAt(e.lngLat);
+        const html = h === null
+          ? '標高データを取得できませんでした'
+          : `<b>標高 ${h.toFixed(1)} m</b><br>` +
+            `${h <= threshold ? `しきい値 ${threshold.toFixed(1)} m 以下` : `しきい値 ${threshold.toFixed(1)} m より高い`}<br>` +
+            `<span style="color:#666">${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}</span>`;
+        popup.setHTML(html);
+      } catch (err) {
+        console.warn(err);
+        popup.setHTML('標高データを取得できませんでした');
+      }
+    });
+    map.getCanvas().style.cursor = 'crosshair';
+
+    map.addControl(new mapboxgl.NavigationControl());
+  </script>
+</body>
+</html>

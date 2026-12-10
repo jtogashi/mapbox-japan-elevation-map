@@ -1,0 +1,14 @@
+# Source data from GSI (large; obtained separately)
+data/
+
+# Intermediate build outputs (regenerable from data/ with scripts/)
+build/
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# macOS
+.DS_Store
+
+# Local Mapbox token (copy config.example.js)
+config.js

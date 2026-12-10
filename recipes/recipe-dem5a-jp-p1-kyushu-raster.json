@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "type": "rasterarray",
+  "sources": [
+    {
+      "uri": "mapbox://tileset-source/jtogashi/dem5a-jp-m50-p1-kyushu"
+    }
+  ],
+  "minzoom": 5,
+  "maxzoom": 12,
+  "layers": {
+    "elevation": {
+      "tilesize": 512,
+      "buffer": 1,
+      "resampling": "nearest",
+      "offset": -100,
+      "scale": 0.01,
+      "units": "m",
+      "input_no_data_value": -9999
+    }
+  }
+}

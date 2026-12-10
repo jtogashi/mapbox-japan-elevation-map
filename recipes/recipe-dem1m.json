@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "layers": {
+    "elevation_bands": {
+      "source": "mapbox://tileset-source/jtogashi/tsunami-dem1m-533946",
+      "minzoom": 12,
+      "maxzoom": 16,
+      "features": {
+        "attributes": {
+          "allowed_output": ["elev_min", "elev_max"]
+        },
+        "simplification": ["case", [">=", ["zoom"], 15], 1, 4]
+      }
+    }
+  }
+}

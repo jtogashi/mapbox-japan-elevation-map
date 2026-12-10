@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>DEM 1m / 5m 標高帯 比較</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.js"></script>
+  <script src="config.js"></script>
+  <style>
+    :root {
+      --panel-bg: rgba(255, 255, 255, 0.96);
+      --ink: #1f2933;
+      --muted: #616e7c;
+      --line: #d9dee3;
+      --accent: #1f6feb;
+      --font: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: var(--font); color: var(--ink); }
+    #stage { position: absolute; inset: 0; overflow: hidden; background: #eef1f4; }
+    .map { position: absolute; top: 0; bottom: 0; }
+
+    /* Swipe mode: both maps fill the stage, the right map is clipped */
+    #stage.swipe .map { left: 0; width: 100%; }
+    /* Side-by-side mode: each map takes half of the stage */
+    #stage.side #map-a { left: 0; width: 50%; }
+    #stage.side #map-b { left: 50%; width: 50%; border-left: 2px solid #fff; }
+
+    #divider {
+      position: absolute; top: 0; bottom: 0; width: 0; z-index: 3;
+      border-left: 2px solid #fff; box-shadow: 0 0 6px rgba(0, 0, 0, 0.35);
+    }
+    #stage.side #divider { display: none; }
+    #divider .handle {
+      position: absolute; top: 50%; left: -19px; width: 36px; height: 36px; margin-top: -18px;
+      border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+      cursor: ew-resize; display: flex; align-items: center; justify-content: center;
+      font-size: 14px; color: var(--muted); user-select: none; touch-action: none;
+    }
+
+    .side-label {
+      position: absolute; top: 12px; z-index: 4; pointer-events: none;
+      background: var(--panel-bg); border-radius: 6px; padding: 8px 12px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); min-width: 170px;
+    }
+    .side-label .name { font-weight: 600; font-size: 14px; }
+    .side-label .status { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .side-label .status.none { color: #b42318; font-weight: 600; }
+    .side-label .status.over { color: #9a6700; }
+    #label-a { left: 12px; }
+    #label-b { right: 12px; text-align: right; }
+
+    #panel {
+      position: absolute; left: 12px; bottom: 28px; z-index: 5; width: 300px;
+      background: var(--panel-bg); border-radius: 8px; padding: 12px 14px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); font-size: 13px;
+    }
+    #panel h1 { font-size: 15px; margin: 0 0 8px; }
+    .row { margin: 10px 0; }
+    .row > .lbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+    .row > .lbl b { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .seg button {
+      flex: 1; border: 0; background: #fff; padding: 6px 4px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ink);
+    }
+    .seg button + button { border-left: 1px solid var(--line); }
+    .seg button.on { background: var(--accent); color: #fff; }
+    input[type=range] { width: 100%; margin: 0; }
+    .ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .zoom-jumps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .zoom-jumps button {
+      border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 2px 6px;
+      font: inherit; font-size: 11px; cursor: pointer; font-variant-numeric: tabular-nums;
+    }
+    .zoom-jumps button.cur { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    .btn {
+      border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 8px;
+      font: inherit; font-size: 12px; cursor: pointer;
+    }
+
+    #legend { margin-top: 6px; }
+    #legend .item { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 16px; }
+    #legend .sw { width: 14px; height: 10px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.15); }
+    #legend.cols { columns: 2; column-gap: 10px; }
+
+    #inspect {
+      position: absolute; right: 12px; bottom: 28px; z-index: 5; width: 230px;
+      background: var(--panel-bg); border-radius: 8px; padding: 10px 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); font-size: 12px;
+    }
+    #inspect .title { color: var(--muted); margin-bottom: 4px; }
+    #inspect table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    #inspect td { padding: 2px 0; }
+    #inspect td:last-child { text-align: right; font-weight: 600; }
+    #inspect .diff { color: #b42318; }
+
+    .cross {
+      width: 18px; height: 18px; pointer-events: none;
+      background:
+        linear-gradient(#111, #111) center / 2px 18px no-repeat,
+        linear-gradient(#111, #111) center / 18px 2px no-repeat;
+      filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="swipe">
+    <div id="map-a" class="map"></div>
+    <div id="map-b" class="map"></div>
+    <div id="divider"><div class="handle">◀▶</div></div>
+    <div class="side-label" id="label-a">
+      <div class="name">5m メッシュ (DEM5A)</div>
+      <div class="status" id="status-a">–</div>
+    </div>
+    <div class="side-label" id="label-b">
+      <div class="name">1m メッシュ (DEM1A)</div>
+      <div class="status" id="status-b">–</div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <h1>標高帯 1m / 5m 比較</h1>
+
+    <div class="row">
+      <div class="lbl">表示モード</div>
+      <div class="seg" id="mode">
+        <button data-v="swipe" class="on">スワイプ</button>
+        <button data-v="side">左右に並べる</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="lbl">ズーム <b id="zoom-val">–</b></div>
+      <input type="range" id="zoom" min="0" max="20" step="0.1">
+      <div class="ticks"><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span></div>
+      <div class="zoom-jumps" id="zoom-jumps"></div>
+    </div>
+
+    <div class="row">
+      <div class="lbl">塗り方</div>
+      <div class="seg" id="paint-mode">
+        <button data-v="bands" class="on">標高帯</button>
+        <button data-v="flood">H m 以下を強調</button>
+      </div>
+    </div>
+
+    <div class="row" id="flood-row" hidden>
+      <div class="lbl">H（浸水の高さ） <b id="h-val">–</b></div>
+      <input type="range" id="h" min="0" max="10" step="1">
+    </div>
+
+    <div class="row">
+      <div class="lbl">不透明度 <b id="op-val">–</b></div>
+      <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7">
+    </div>
+
+    <div class="row" style="display:flex; gap:12px; align-items:center;">
+      <label class="check"><input type="checkbox" id="outline">境界線を表示</label>
+      <button class="btn" id="fit">データ範囲へ</button>
+    </div>
+
+    <div id="legend" class="cols"></div>
+  </div>
+
+  <div id="inspect">
+    <div class="title">カーソル位置の標高帯</div>
+    <table>
+      <tr><td>5m</td><td id="ins-a">–</td></tr>
+      <tr><td>1m</td><td id="ins-b">–</td></tr>
+    </table>
+    <div id="ins-note" style="margin-top:4px; color: var(--muted);"></div>
+  </div>
+
+  <script>
+    // Token comes from config.js (not committed; copy config.example.js)
+    mapboxgl.accessToken = window.MAPBOX_ACCESS_TOKEN;
+
+    const TILESETS = {
+      a: { url: 'mapbox://jtogashi.tsunami-dem5m-533946', label: '5m' },
+      b: { url: 'mapbox://jtogashi.tsunami-dem1m-533946', label: '1m' }
+    };
+    const SOURCE_LAYER = 'elevation_bands';
+    // Extent of second mesh 533946 (lon/lat)
+    const DATA_BOUNDS = [[139.75, 35.6666667], [139.875, 35.75]];
+
+    // Elevation bands used when building the tilesets: [elev_min, elev_max, color]
+    const BANDS = [
+      [-10, -2, '#1d3f8f'], [-2, -1, '#3a6fc4'], [-1, 0, '#86afe3'],
+      [0, 1, '#f6efb8'], [1, 2, '#e6df8c'], [2, 3, '#c6d679'], [3, 4, '#9fc66b'],
+      [4, 5, '#79b463'], [5, 7, '#579d5b'], [7, 10, '#3d8350'],
+      [10, 15, '#8e8048'], [15, 20, '#a0673a'], [20, 40, '#74472a']
+    ];
+    const H_STEPS = [-1, 0, 1, 2, 3, 4, 5, 7, 10, 15, 20];
+
+    const state = { mode: 'swipe', paint: 'bands', h: 3, opacity: 0.7, outline: false, swipeX: null };
+
+    function bandLabel(min, max) {
+      if (min <= -10) return `${max}m 未満`;
+      if (max >= 40) return `${min}m 以上`;
+      return `${min} 〜 ${max}m`;
+    }
+
+    function bandColorExpr() {
+      const expr = ['step', ['get', 'elev_min'], BANDS[0][2]];
+      for (let i = 1; i < BANDS.length; i++) expr.push(BANDS[i][0], BANDS[i][2]);
+      return expr;
+    }
+
+    // Fully below H: strong red. Partly below H (band straddles H): light red.
+    function floodColorExpr(h) {
+      return ['case',
+        ['<=', ['get', 'elev_max'], h], '#d7301f',
+        ['<', ['get', 'elev_min'], h], '#fc9272',
+        '#ffffff'];
+    }
+    function floodOpacityExpr(h, op) {
+      return ['case', ['<', ['get', 'elev_min'], h], op, 0];
+    }
+
+    function makeMap(id, key) {
+      const map = new mapboxgl.Map({
+        container: id,
+        style: 'mapbox://styles/mapbox/light-v11',
+        bounds: DATA_BOUNDS,
+        fitBoundsOptions: { padding: 40 },
+        minZoom: 0,
+        maxZoom: 20,
+        attributionControl: key === 'b'
+      });
+      map.on('load', () => {
+        const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol');
+        const before = firstSymbol ? firstSymbol.id : undefined;
+        map.addSource('dem', { type: 'vector', url: TILESETS[key].url });
+        map.addLayer({
+          id: 'dem-fill', type: 'fill', source: 'dem', 'source-layer': SOURCE_LAYER,
+          paint: { 'fill-color': bandColorExpr(), 'fill-opacity': state.opacity }
+        }, before);
+        map.addLayer({
+          id: 'dem-line', type: 'line', source: 'dem', 'source-layer': SOURCE_LAYER,
+          layout: { visibility: 'none' },
+          paint: { 'line-color': '#1f2933', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.3, 18, 1] }
+        }, before);
+        // Data extent outline, so the area stays visible where no tiles exist
+        map.addSource('extent', {
+          type: 'geojson',
+          data: {
+            type: 'Feature', properties: {},
+            geometry: {
+              type: 'Polygon',
+              coordinates: [[
+                [DATA_BOUNDS[0][0], DATA_BOUNDS[0][1]], [DATA_BOUNDS[1][0], DATA_BOUNDS[0][1]],
+                [DATA_BOUNDS[1][0], DATA_BOUNDS[1][1]], [DATA_BOUNDS[0][0], DATA_BOUNDS[1][1]],
+                [DATA_BOUNDS[0][0], DATA_BOUNDS[0][1]]
+              ]]
+            }
+          }
+        });
+        map.addLayer({
+          id: 'extent-line', type: 'line', source: 'extent',
+          paint: { 'line-color': '#d7301f', 'line-width': 1.5, 'line-dasharray': [3, 2] }
+        });
+        applyPaint(map);
+        map.once('sourcedata', updateStatus);
+      });
+      map.on('sourcedata', (e) => { if (e.sourceId === 'dem' && e.isSourceLoaded) updateStatus(); });
+      return map;
+    }
+
+    const mapA = makeMap('map-a', 'a');
+    const mapB = makeMap('map-b', 'b');
+    mapA.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    mapB.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'top-right');
+    const maps = [mapA, mapB];
+
+    // Keep both cameras in sync
+    let syncing = false;
+    function syncFrom(src, dst) {
+      if (syncing) return;
+      syncing = true;
+      dst.jumpTo({ center: src.getCenter(), zoom: src.getZoom(), bearing: src.getBearing(), pitch: src.getPitch() });
+      syncing = false;
+      updateStatus();
+    }
+    mapA.on('move', () => syncFrom(mapA, mapB));
+    mapB.on('move', () => syncFrom(mapB, mapA));
+
+    function applyPaint(map) {
+      if (!map.getLayer('dem-fill')) return;
+      if (state.paint === 'bands') {
+        map.setPaintProperty('dem-fill', 'fill-color', bandColorExpr());
+        map.setPaintProperty('dem-fill', 'fill-opacity', state.opacity);
+      } else {
+        map.setPaintProperty('dem-fill', 'fill-color', floodColorExpr(state.h));
+        map.setPaintProperty('dem-fill', 'fill-opacity', floodOpacityExpr(state.h, state.opacity));
+      }
+      map.setLayoutProperty('dem-line', 'visibility', state.outline ? 'visible' : 'none');
+    }
+
+    // Describe which tile zoom each side is drawing at the current zoom
+    function statusText(map) {
+      const src = map.getSource('dem');
+      if (!src || src.minzoom === undefined) return { text: '読み込み中…', cls: '' };
+      const z = map.getZoom();
+      const tz = Math.floor(z);
+      const range = `（タイル z${src.minzoom}〜${src.maxzoom}）`;
+      if (tz < src.minzoom) return { text: `タイルなし ${range}`, cls: 'none' };
+      if (tz > src.maxzoom) return { text: `z${src.maxzoom} タイルを拡大表示 ${range}`, cls: 'over' };
+      return { text: `z${tz} タイルを表示 ${range}`, cls: '' };
+    }
+
+    function updateStatus() {
+      [['a', mapA], ['b', mapB]].forEach(([k, m]) => {
+        const s = statusText(m);
+        const el = document.getElementById(`status-${k}`);
+        el.textContent = s.text;
+        el.className = `status ${s.cls}`;
+      });
+      const z = mapA.getZoom();
+      document.getElementById('zoom-val').textContent = z.toFixed(1);
+      const zr = document.getElementById('zoom');
+      if (document.activeElement !== zr) zr.value = z.toFixed(1);
+      document.querySelectorAll('#zoom-jumps button').forEach((b) => {
+        b.classList.toggle('cur', Number(b.dataset.z) === Math.floor(z));
+      });
+    }
+
+    // ---- Swipe divider ----
+    const stage = document.getElementById('stage');
+    const divider = document.getElementById('divider');
+    const mapBEl = document.getElementById('map-b');
+
+    function setSwipe(x) {
+      const w = stage.clientWidth;
+      state.swipeX = Math.max(0, Math.min(w, x));
+      divider.style.left = `${state.swipeX}px`;
+      mapBEl.style.clipPath = `inset(0 0 0 ${state.swipeX}px)`;
+    }
+    function startDrag(e) {
+      e.preventDefault();
+      const move = (ev) => setSwipe(ev.clientX - stage.getBoundingClientRect().left);
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    }
+    divider.querySelector('.handle').addEventListener('pointerdown', startDrag);
+
+    function setMode(mode) {
+      state.mode = mode;
+      stage.className = mode;
+      if (mode === 'swipe') {
+        setSwipe(state.swipeX ?? stage.clientWidth / 2);
+      } else {
+        mapBEl.style.clipPath = 'none';
+      }
+      maps.forEach((m) => m.resize());
+      syncFrom(mapA, mapB);
+      setSeg('mode', mode);
+    }
+
+    window.addEventListener('resize', () => {
+      if (state.mode === 'swipe') setSwipe(Math.min(state.swipeX, stage.clientWidth));
+    });
+
+    // ---- Controls ----
+    function setSeg(id, v) {
+      document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    }
+    document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.v)));
+
+    document.querySelectorAll('#paint-mode button').forEach((b) => b.addEventListener('click', () => {
+      state.paint = b.dataset.v;
+      setSeg('paint-mode', state.paint);
+      document.getElementById('flood-row').hidden = state.paint !== 'flood';
+      maps.forEach(applyPaint);
+      renderLegend();
+    }));
+
+    const hInput = document.getElementById('h');
+    hInput.max = H_STEPS.length - 1;
+    hInput.value = H_STEPS.indexOf(state.h);
+    function onH() {
+      state.h = H_STEPS[Number(hInput.value)];
+      document.getElementById('h-val').textContent = `${state.h} m`;
+      maps.forEach(applyPaint);
+      renderLegend();
+    }
+    hInput.addEventListener('input', onH);
+
+    const opInput = document.getElementById('opacity');
+    function onOpacity() {
+      state.opacity = Number(opInput.value);
+      document.getElementById('op-val').textContent = `${Math.round(state.opacity * 100)}%`;
+      maps.forEach(applyPaint);
+    }
+    opInput.addEventListener('input', onOpacity);
+
+    document.getElementById('outline').addEventListener('change', (e) => {
+      state.outline = e.target.checked;
+      maps.forEach(applyPaint);
+    });
+
+    document.getElementById('fit').addEventListener('click', () => mapA.fitBounds(DATA_BOUNDS, { padding: 40 }));
+
+    const zoomInput = document.getElementById('zoom');
+    zoomInput.addEventListener('input', () => mapA.jumpTo({ zoom: Number(zoomInput.value) }));
+
+    const jumps = document.getElementById('zoom-jumps');
+    for (let z = 6; z <= 20; z++) {
+      const b = document.createElement('button');
+      b.textContent = `z${z}`;
+      b.dataset.z = z;
+      b.addEventListener('click', () => mapA.easeTo({ zoom: z, duration: 400 }));
+      jumps.appendChild(b);
+    }
+
+    function renderLegend() {
+      const el = document.getElementById('legend');
+      if (state.paint === 'bands') {
+        el.className = 'cols';
+        el.innerHTML = BANDS.map(([min, max, c]) =>
+          `<div class="item"><span class="sw" style="background:${c}"></span>${bandLabel(min, max)}</div>`).join('');
+      } else {
+        el.className = '';
+        el.innerHTML =
+          `<div class="item"><span class="sw" style="background:#d7301f"></span>帯全体が ${state.h}m 以下</div>` +
+          `<div class="item"><span class="sw" style="background:#fc9272"></span>帯の一部が ${state.h}m 以下（境目をまたぐ帯）</div>`;
+      }
+    }
+
+    // ---- Inspector: band under the cursor on both maps ----
+    const markers = maps.map((m) => {
+      const el = document.createElement('div');
+      el.className = 'cross';
+      return new mapboxgl.Marker({ element: el });
+    });
+
+    function bandAt(map, lngLat) {
+      if (!map.getLayer('dem-fill')) return null;
+      const f = map.queryRenderedFeatures(map.project(lngLat), { layers: ['dem-fill'] })[0];
+      return f ? [f.properties.elev_min, f.properties.elev_max] : null;
+    }
+
+    function inspect(e) {
+      const ll = e.lngLat;
+      const a = bandAt(mapA, ll);
+      const b = bandAt(mapB, ll);
+      const fmt = (v, map) => {
+        if (v) return bandLabel(v[0], v[1]);
+        return statusText(map).cls === 'none' ? 'タイルなし' : '–';
+      };
+      document.getElementById('ins-a').textContent = fmt(a, mapA);
+      const insB = document.getElementById('ins-b');
+      insB.textContent = fmt(b, mapB);
+      const differs = a && b && (a[0] !== b[0] || a[1] !== b[1]);
+      insB.classList.toggle('diff', !!differs);
+      document.getElementById('ins-note').textContent =
+        `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}${differs ? '・1m と 5m で帯が異なる' : ''}`;
+      // In side-by-side mode, mark the same spot on both maps
+      if (state.mode === 'side') markers.forEach((mk, i) => mk.setLngLat(ll).addTo(maps[i]));
+    }
+    maps.forEach((m) => m.on('mousemove', inspect));
+    maps.forEach((m) => m.on('mouseout', () => markers.forEach((mk) => mk.remove())));
+
+    // ---- Init ----
+    setMode('swipe');
+    onH();
+    onOpacity();
+    renderLegend();
+    mapA.on('load', updateStatus);
+  </script>
+</body>
+</html>
