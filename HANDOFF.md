@@ -13,11 +13,10 @@ Mapbox アカウント: `jtogashi`
 |---|---|---|---|
 | `jtogashi.tsunami-dem5m-533946` | vector | 東京東部 533946 の 5A を標高帯ポリゴン化。z9–16 | ✅ 完成 |
 | `jtogashi.tsunami-dem1m-533946` | vector | 同じ範囲の 1A を標高帯ポリゴン化。z12–16 | ✅ 完成 |
-| `jtogashi.tsunami-dem5m-raster-533946` | rasterarray | 同じ範囲の 5A をラスター化。z5–14 | ✅ 完成（`raster.html` で表示） |
-| `jtogashi.tsunami-dem10b-raster` | rasterarray | 南西諸島の 10B を 1 枚にまとめたもの。z5–13、バンド `band-1` | ✅ 完成（`islands.html` で表示） |
-| `jtogashi.tsunami-dem5a-jp-p1-kyushu` ほか 5 本 | rasterarray | 全国の 5A を 5 地域に分けたもの（p1-kyushu、p2-chubu-w、p3-kinki、p4-kanto-tohoku、p5-hokkaido）。0.4 秒格子に粗くし、50m 超を 51 にしたもの。z5–12 | ✅ 完成（§7 の「全国版」）。`dem5a.html` で 5 本を重ねて表示 |
+| `jtogashi.tsunami-dem10b-raster` | rasterarray | 南西諸島の 10B を 1 枚にまとめたもの。z5–13、バンド `band-1` | ✅ 完成（`dem10b-raster.html` で表示） |
+| `jtogashi.tsunami-dem5a-jp-p1-kyushu` ほか 5 本 | rasterarray | 全国の 5A を 5 地域に分けたもの（p1-kyushu、p2-chubu-w、p3-kinki、p4-kanto-tohoku、p5-hokkaido）。0.4 秒格子に粗くし、50m 超を 51 にしたもの。z5–12 | ✅ 完成（§7 の「全国版」）。`dem5a-raster.html` で 5 本を重ねて表示 |
 
-**次にやること:** 5A+10B を 1 つのタイルセットにまとめる方法は行き詰まっています。代わりに「5A を別のタイルセットにして、HTML で 10B の上に重ねる」方針が有力です（§6）。
+**次にやること:** 南西諸島の 5A（沖縄本島・奄美）は、全国版の p1-kyushu に入りました。残るのは、5A がない所（八重山・宮古など）を 10B で補うことです。5A+10B を 1 つのタイルセットにする方法は行き詰まっているので、10B を別のタイルセットのまま 5A の下に重ねる方針が有力です（§6）。
 
 ---
 
@@ -26,11 +25,10 @@ Mapbox アカウント: `jtogashi`
 ```
 mapbox-japan-elevation-raster-map/
 ├── HANDOFF.md          # このメモ
-├── index.html          # ユーザーが以前作ったもの（Mapbox Terrain-DEM、3m しきい値）。触っていない
-├── compare.html        # 5m と 1m のベクタータイルセットを比較（スワイプ／左右並べ、カメラ連動）
-├── raster.html         # 533946 の 5m ラスター。H以下／浸水深／標高帯の切り替え、カーソル位置の標高表示
-├── islands.html        # 南西諸島ビューア。?src=10b（既定）または ?src=combined
-├── dem5a.html          # 全国 5A（z12）のビューア。5 地域のタイルセットを重ねる。raster.html と同じ機能
+├── dem5a-raster.html            # 全国 5A（z12）のラスタービューア。5 地域のタイルセットを重ねる。H 以下／浸水深／標高帯、カーソル位置の標高
+├── dem10b-raster.html           # 南西諸島 10B（z13）のラスタービューア。dem5a-raster.html と同じ作り（設定の REGIONS だけが違う）
+├── dem5a-vs-dem1a-vector.html   # 533946 の 5m と 1m のベクタータイルセット（標高帯ポリゴン）を比較（スワイプ／左右並べ、カメラ連動）
+├── mapbox-terrain-dem-raster.html   # ユーザーが以前作ったもの（Mapbox Terrain-DEM v1 をデコードして H 以下を塗る）
 ├── config.example.js   # Mapbox トークンの設定の見本。config.js にコピーして使う
 ├── config.js           # 実際のトークン（git の対象外）。各ページが読み込む
 ├── data/                        # 元データ（国土地理院の zip）。重いので git 管理の対象外にする想定
@@ -39,7 +37,6 @@ mapbox-japan-elevation-raster-map/
 │   └── DEM1A/
 ├── recipes/
 │   ├── recipe-dem5m.json / recipe-dem1m.json   # ベクター用レシピ
-│   ├── recipe-dem5m-raster.json                # 533946 ラスター用レシピ
 │   ├── recipe-dem10b-raster.json               # 10B ラスター用レシピ（z5–13）
 │   ├── recipe-dem5a-jp-{p1-kyushu,p2-chubu-w,p3-kinki,p4-kanto-tohoku,p5-hokkaido}-raster.json
 │   │                                           # 全国 5A の地域ごとのレシピ（z5–12。p5 だけ offset -200）
@@ -73,6 +70,8 @@ mapbox-japan-elevation-raster-map/
 
 - `{地域}_5a.tif` は、方針 1（§6）で 5A だけのタイルセットを作るときの入力にそのまま使えます（例: `okinawa_5a.tif`、`amami_5a.tif`、`ogasawara_5a.tif`）。
 
+**ページの名前:** 表示に使うタイルの種類を名前の最後に付けています（`-raster` はラスター、`-vector` はベクター）。
+
 **ページの見方:** 公開トークンは localhost と 127.0.0.1 でしか使えないように制限してあります。ページは `file://` で開かず、`http://localhost:8765/xxx.html` で開いてください。
 
 **トークン:** トークンを git の履歴に残さないため、HTML には書かず `config.js` に置いています（`.gitignore` で除外）。新しく clone したときは `config.example.js` を `config.js` にコピーし、公開トークン（`pk.`）を入れてください。各ページは `config.js` を読み、`window.MAPBOX_ACCESS_TOKEN` を `mapboxgl.accessToken` に入れます。
@@ -97,15 +96,15 @@ mapbox-japan-elevation-raster-map/
 ### ラスター（rasterarray）の作り方
 - レシピの主な設定: tilesize 512、buffer 1、resampling nearest、offset -100、scale 0.01、units m、input_no_data_value -9999
 - 解像度: tilesize 512 で z14 にすると、日本付近で 1 ピクセル約 3.4〜4.4m になり、5m メッシュとほぼ同じです。
-- scale を 0.1 にしても、合計サイズは 6% しか減りませんでした（1,978KB → 1,858KB）。そのため 0.01 のままにしています。
+- scale を 0.1 にしても、合計サイズは 6% しか減りませんでした（東京東部 533946 を z5–14 で作った試験で 1,978KB → 1,858KB）。そのため 0.01 のままにしています。
 - `raster` ではなく `rasterarray` にしているのは、ブラウザ側で標高値そのものを使ってしきい値を自由に変えるためです。
 - 表示に使う GL JS の機能（v3.36.1）:
   - ソースは `raster-array`、色付けは `raster-color` に `['raster-value']` を使います。
-  - `raster-color` は、`raster-color-range` の範囲を 1024 段階に分けた色表で塗られます（GL JS v3.18.1 で 256 から 1024 に増えました。コミット 92b5d1f の `COLOR_RAMP_RES`）。範囲を広くすると、色の境目の精度が下がります。`dem5a.html` の精度表示は 1024 段階で計算しています。`raster.html` などほかのページは 256 段階のままの表示です。
+  - `raster-color` は、`raster-color-range` の範囲を 1024 段階に分けた色表で塗られます（GL JS v3.18.1 で 256 から 1024 に増えました。コミット 92b5d1f の `COLOR_RAMP_RES`）。範囲を広くすると、色の境目の精度が下がります。`dem5a-raster.html` と `dem10b-raster.html` の精度表示は 1024 段階で計算しています。
   - 値の取得は `map.queryRasterValue(source, lngLat, {layerName})` で、戻り値は `{elevation: {"band-1": [v]}}` の形です。
   - 画面の外の地点を問い合わせると、読み込み済みの粗いズームのタイルから値が返ります（四国で、元データでは nodata の地点に 41.1m が返った例があります）。正しい値が欲しいときは、その地点を表示してから問い合わせます。マウスカーソルの位置は常に画面内なので、ページの表示には影響しません。
 - ラスタータイルを URL で直接取るときは、`jobid` を付けないとエラーになります。
-- `dem5a.html` だけの工夫（2026-12-10）:
+- `dem5a-raster.html` だけの工夫（2026-12-10）:
   - ベーススタイルの `water` と `waterway` を標高レイヤーのすぐ上に移し、`bridge-*` をさらにその上に戻しています。5A の海や川の中の値（港の底など）を隠すためです。
   - 地図は `maxBounds: [[120, 19], [156, 47]]` で日本の周りだけ動かせるようにし、`language: 'ja'` で地名を日本語にしています。GL JS v3 は低いズームで地球儀表示になり、そこでは `maxBounds` が効かないので、`projection: 'mercator'` に固定しています。
   - 市区町村の境界は、ベーススタイルの `composite` ソース（Mapbox Streets v8）の `admin` レイヤーのうち `admin_level 2` の線です。日本ではこれが市区町村にあたり、政令市の区の境界も入っています。z8 以上で、標高・水面より上、地名より下に細い点線で描きます。パネルのチェックボックスで消せます。
@@ -175,18 +174,15 @@ mapbox-japan-elevation-raster-map/
 ## 6. 次の候補
 
 1. **（推奨）5A を別のタイルセットにして、HTML で重ねる**
-   - `jtogashi.tsunami-dem10b-raster` はすでにあります。
-   - 5A は範囲を狭くして、地域ごとに作ります。たとえば「沖縄本島＋奄美」で 1 つ、「小笠原」で 1 つです。
-   - 1 つにまとめる場合は、#6 程度の大きさなら成功が確認できています。
-   - `islands.html` の `VARIANTS` に、5A のタイルセットを別ソースとして加え、10B のレイヤの上に重ねます。
-   - カーソル位置の値は、ソースごとに `queryRasterValue` で取ります。今の「5A / 10B / どちらで塗っているか」の表示はそのまま使えます。
+   - `jtogashi.tsunami-dem10b-raster` はすでにあります。沖縄本島・奄美の 5A は、全国版の `jtogashi.tsunami-dem5a-jp-p1-kyushu` に入っています（小笠原の 5A は全国の zip に含まれていません）。
+   - `dem5a-raster.html` と `dem10b-raster.html` は同じ作りなので、10B を `parts` の一つとして 5A より下に加えれば重ねられます。ただし 10B には 50m 超を 51 にする処理をしていないので、色の設定を分ける必要があります。
+   - カーソル位置の値は、ソースごとに `queryRasterValue` で取り、5A を優先します。
 2. **地域ごとに 2 バンドのタイルセットを作り、HTML で並べる:** 地域の数だけタイルセットとソースが増えます。
 3. **Mapbox に問い合わせる:** 1 つの rasterarray ソースで、複数ファイルを地域ごとにつなぐ方法があるかどうかです。v2 のレシピや別の設定があるか確認します。
 
-### islands.html の設定
-- `VARIANTS['10b']`: `jtogashi.tsunami-dem10b-raster`、バンドは `band-1`、maxzoom 13
-- `VARIANTS.combined`: `jtogashi.tsunami-islands-raster`、band-1 が 5A、band-2 が 10B（`source_rules` なしを想定）。このタイルセットは作れなかった（§5）ので、今は表示できません。方針 1 に合わせて作り直してください。
-- `BANDS` の各要素の意味: `key` は DOM の id とチェックボックスの状態に使う名前、`band` はタイルセット内のバンド名です。上に表示するものほど配列の後ろに置きます。
+### dem10b-raster.html の設定
+- `dem5a-raster.html` をもとにしていて、違うのは設定（`REGIONS` に `jtogashi.tsunami-dem10b-raster` 1 本、`TILE_MAX` 13）、出典、説明の文だけです。10B は 50m で切っていないので、`aboveValue` はありません。
+- 10B の範囲は東経 122.875〜128.375°、北緯 24.0〜27.167°（八重山・宮古・沖縄本島）です。
 
 ---
 
@@ -256,12 +252,12 @@ build/japan-mark50/run_publish.sh p1-kyushu p2-chubu-w p3-kinki p4-kanto-tohoku 
 
 - 西日本でも同じ方式で作り直しました（2026-12-10）。手元の変換 193 秒、1 枚にまとめる 50 秒、MTS の入力 484MB（有効画素 23.9%）、アップロード 41 秒、MTS の処理 約 7 分 13 秒。出力は **165.6MB**、中身のあるタイル 2,657 枚（nodata 版は 168.2MB、2,498 枚）。
 - 山地は 51 が並ぶだけなので圧縮がよく効き、合計サイズはほとんど変わりませんでした（むしろ少し小さい）。50m の境目がギザギザの nodata 境界でなくなったためと思われます。
-- 表示: `dem5a.html` の地域に `aboveValue: 51` を書くと、50.5 以上を灰色（`#aeb7c1`）の「50m 超」として塗ります。色の範囲は 52m まで広げますが、1024 段階なので精度は約 6cm です。レイヤーを分ける必要はありません。
+- 表示: `dem5a-raster.html` の地域に `aboveValue: 51` を書くと、50.5 以上を灰色（`#aeb7c1`）の「50m 超」として塗ります。色の範囲は 52m まで広げますが、1024 段階なので精度は約 6cm です。レイヤーを分ける必要はありません。
 - 塗られていない陸地は「5A がない所」か「どの色の条件にも入らない所（H 以下なら H〜50m）」です。海は `water` レイヤーで隠れます。
 
 ### 全国にしたときの見積もり（西日本 1,756 メッシュの結果を 4,513 メッシュに比例させたもの）
 - 手元の変換: 約 8 分。MTS の入力: 約 1.2GB。アップロード: 十数分。MTS の処理: 20 分前後。出力: 約 450MB。
-- **心配な点:** 西日本の 1 ファイル（約 44 億画素、東西 8.5°）は成功しました。全国の範囲（東経 122〜154°、北緯 20〜46°）は 0.4 秒格子で約 670 億画素になり、§5 で失敗した 1 ファイル（約 285 億画素、東西 19°）よりも大きくなります。全国 1 ファイルは失敗する可能性が高いので、西日本と同じくらいの大きさの地域（例: 東日本、北海道、南西諸島・小笠原）ごとにタイルセットを分け、`dem5a.html` で切り替えるか重ねる方が確実です。
+- **心配な点:** 西日本の 1 ファイル（約 44 億画素、東西 8.5°）は成功しました。全国の範囲（東経 122〜154°、北緯 20〜46°）は 0.4 秒格子で約 670 億画素になり、§5 で失敗した 1 ファイル（約 285 億画素、東西 19°）よりも大きくなります。全国 1 ファイルは失敗する可能性が高いので、西日本と同じくらいの大きさの地域（例: 東日本、北海道、南西諸島・小笠原）ごとにタイルセットを分け、`dem5a-raster.html` で切り替えるか重ねる方が確実です。
 
 ### 全国版（2026-12-10）— 1 つにはできず、5 地域のタイルセットを重ねた
 
@@ -269,7 +265,7 @@ build/japan-mark50/run_publish.sh p1-kyushu p2-chubu-w p3-kinki p4-kanto-tohoku 
 - **5A の実際の範囲:** 東経 127.625〜145.875°、北緯 26.0〜45.583°（5A は小笠原を含まない）。0.4 秒格子で 164,250×176,250（約 289 億画素）。
 - **試み 1: 全国を 1 ファイルにする。** 1 枚にまとめるのは 56 秒で、1.3GB（`build/japan-mark50/japan_dem5a_mark50.tif`）。`tilesets upload-raster-source` が 2 回とも `Read timed out`（`Errno 60`）で失敗し、ソースは作られませんでした。2 回目は約 15 分待ってからのタイムアウトです。ヘルプセンターの「Upload large source files to MTS」も、大きいファイルはタイムアウトすることがあるので分割するよう書いています。
 - **試み 2: 5 地域に分けたファイルを、1 つのレシピの `sources` に並べる。** 地域は `build/japan-mark50/parts/` の 5 本です（p1-kyushu 252MB、p2-chubu-w 136MB、p3-kinki 189MB、p4-kanto-tohoku 396MB、p5-hokkaido 325MB。どれも約 46 億画素以下）。アップロードは合計 132 秒で成功しましたが、MTS は約 15 分後に `Expected first dimension of data to reflect number of bands (1) but got size 5` で失敗しました。§5 の #1 と同じで、**rasterarray では複数のソース（ファイル）は地域ごとにつながらず、バンドとして積み重なります。**
-- **わかったこと:** 1 つの rasterarray タイルセットにするには入力を 1 ファイルにする必要があり、全国の 1 ファイルはアップロードの段階で通りません。全国を表示するなら、地域ごとのタイルセットを作り、`dem5a.html` で重ねるのが現実的です。
+- **わかったこと:** 1 つの rasterarray タイルセットにするには入力を 1 ファイルにする必要があり、全国の 1 ファイルはアップロードの段階で通りません。全国を表示するなら、地域ごとのタイルセットを作り、`dem5a-raster.html` で重ねるのが現実的です。
 - **ソースの ID は 32 文字以内**（英数字、`-`、`_`）。`tsunami-dem5a-japan-mark50-p4-kanto-tohoku` は長すぎて拒否されたので、`dem5a-jp-m50-p1-kyushu` の形にしました。
 
 **地域ごとのタイルセット（採用）**
@@ -287,7 +283,7 @@ build/japan-mark50/run_publish.sh p1-kyushu p2-chubu-w p3-kinki p4-kanto-tohoku 
 
 - 5 本の出力は合計約 1.36GB です（西日本からの比例の見積もり 450MB より大きく、z5–12 の重なりなどが効いていると思われます）。
 - **p5 は最初、`Data range (-150.525, 51.0) exceeds permissible range (-100.0, ...)` で失敗しました。** メッシュ 604154（北緯 40.4°、東経 141.5° 付近）に −100m 未満が 1,255 セル（最小 −150.5m）あります。八戸の石灰石鉱山の露天掘りの穴と思われ、データの誤りではありません。p5 だけレシピを `offset: -200` にして作り直しました。GL JS は元の値に戻して読むので、表示には影響しません。
-- **表示:** `dem5a.html` の地域 `japan` は `parts` に 5 本を持ち、ソースとレイヤー `dem-0`〜`dem-4` を同じ色設定で重ねます。地域どうしは重ならず、nodata は透明なので、境目はつながって見えます（133°E・138°E 付近で確認）。カーソル位置の標高は、点を含む範囲のタイルセットに順に問い合わせ、最初に値が返ったものを使います。
+- **表示:** `dem5a-raster.html` の地域 `japan` は `parts` に 5 本を持ち、ソースとレイヤー `dem-0`〜`dem-4` を同じ色設定で重ねます。地域どうしは重ならず、nodata は透明なので、境目はつながって見えます（133°E・138°E 付近で確認）。カーソル位置の標高は、点を含む範囲のタイルセットに順に問い合わせ、最初に値が返ったものを使います。
 - **作り直した直後は、古い TileJSON が返ることがあります。** GL JS が読む `…/v4/<id>.json?secure&access_token=…` は、Mapbox の CDN が最長約 10 分（`s-maxage=300` と `stale-while-revalidate=300`）、ブラウザが最長 12 時間（`max-age=43200`）キャッシュします。失敗したジョブのあとに開いたページは `jobid` なしの TileJSON をつかみ、タイルが 404 になって何も描かれません。CDN が新しくなってから、キャッシュを使わずに読み直してください。
 
 ---

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <title>DEM 5m ラスタ（raster-array）標高しきい値ビューア</title>
+  <title>10B（z13）標高しきい値ビューア</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.css" rel="stylesheet">
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.js"></script>
@@ -46,12 +46,14 @@
     .err { color: #b42318; font-size: 11px; min-height: 14px; }
     .check { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 4px; }
     .note { font-size: 11px; color: var(--muted); }
+    .note.source { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .note a { color: var(--accent); }
 
     #legend .item { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 17px; font-variant-numeric: tabular-nums; }
     #legend .sw { width: 16px; height: 11px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.15); flex: none; }
 
     #info {
-      position: absolute; right: 12px; bottom: 28px; z-index: 5; width: 230px;
+      position: absolute; right: 12px; bottom: 28px; z-index: 5; width: 290px;
       background: var(--panel-bg); border-radius: 8px; padding: 10px 12px;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); font-size: 12px; font-variant-numeric: tabular-nums;
     }
@@ -64,8 +66,14 @@
   <div id="map"></div>
 
   <div id="panel">
-    <h1>標高しきい値ビューア（5m ラスタ）</h1>
-    <div class="sub">jtogashi.tsunami-dem5m-raster-533946 ・ raster-array ・ nearest</div>
+    <h1>標高しきい値ビューア（<span id="region-name">10B</span>）</h1>
+    <div class="sub"><span id="tileset-id"></span> ・ z5–13 ・ 0.4 秒格子</div>
+    <div class="note" id="cut-note">10B は 1/25,000 地形図の等高線から補間した値です（誤差 5m）。0〜10m の低地の形は信用できません。</div>
+
+    <div class="row" id="region-row">
+      <div class="lbl">地域（ページを読み直します）</div>
+      <div class="seg" id="region"></div>
+    </div>
 
     <div class="row">
       <div class="lbl">塗り方</div>
@@ -79,7 +87,7 @@
     <!-- Single threshold H (used by "below" and "depth") -->
     <div class="row" id="h-row">
       <div class="lbl">しきい値 H（標高） <b id="h-val">–</b></div>
-      <input type="range" id="h" min="-5" max="40" step="0.1">
+      <input type="range" id="h" min="-5" max="50" step="0.1">
       <div class="h-input">
         <input type="number" id="h-num" min="-10" max="100" step="0.1">
         <span class="note">m（直接入力も可）</span>
@@ -92,12 +100,12 @@
       <div class="lbl">標高帯の区切り（m、カンマ区切り）</div>
       <textarea id="breaks" rows="2">-1, 0, 1, 2, 3, 5, 10, 20</textarea>
       <div class="err" id="breaks-err"></div>
-      <label class="check"><input type="checkbox" id="hide-above" checked>最後の区切りより高い所は塗らない</label>
     </div>
 
     <div class="row">
       <div class="lbl">不透明度 <b id="op-val">–</b></div>
       <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.7">
+      <label class="check"><input type="checkbox" id="boundaries" checked>市区町村の境界を表示（z8 以上）</label>
     </div>
 
     <div class="row">
@@ -113,6 +121,10 @@
       <div id="legend"></div>
       <div class="note" id="precision" style="margin-top:6px;"></div>
     </div>
+
+    <div class="note source">
+      出典: <a href="https://service.gsi.go.jp/kiban/app/map/?search=dem" target="_blank" rel="noopener">国土地理院 基盤地図情報 数値標高モデル（10m メッシュ 10B）</a>を加工して作成
+    </div>
   </div>
 
   <div id="info">
@@ -126,19 +138,44 @@
     // Token comes from config.js (not committed; copy config.example.js)
     mapboxgl.accessToken = window.MAPBOX_ACCESS_TOKEN;
 
-    const TILESET_URL = 'mapbox://jtogashi.tsunami-dem5m-raster-533946';
+    // Regions to show; choose with ?region=<key>, the first entry is the default. A region is either one
+    // tileset (tileset + bounds) or several tilesets drawn on top of each other (parts).
+    // 10B exists only for the Nansei islands (Yaeyama, Miyako, Okinawa); the whole set is one tileset.
+    const REGIONS = {
+      nansei: {
+        name: '南西諸島',
+        tileset: 'jtogashi.tsunami-dem10b-raster',
+        bounds: [[122.875, 24.0], [128.375, 27.1666667]]
+      }
+    };
+    const regionKey = REGIONS[new URLSearchParams(location.search).get('region')]
+      ? new URLSearchParams(location.search).get('region') : Object.keys(REGIONS)[0];
+    const REGION = REGIONS[regionKey];
+
+    // Normalise single-tileset regions to one part; each part gets its own source and layer "dem-<i>"
+    const PARTS = (REGION.parts || [{ tileset: REGION.tileset, bounds: REGION.bounds }])
+      .map((part, i) => ({ ...part, id: `dem-${i}` }));
     const SOURCE_LAYER = 'elevation';
-    const DATA_BOUNDS = [[139.75, 35.6666667], [139.875, 35.75]];
+    // Union of all parts' bounds
+    const DATA_BOUNDS = [
+      [Math.min(...PARTS.map((q) => q.bounds[0][0])), Math.min(...PARTS.map((q) => q.bounds[0][1]))],
+      [Math.max(...PARTS.map((q) => q.bounds[1][0])), Math.max(...PARTS.map((q) => q.bounds[1][1]))]
+    ];
+    const inBounds = (b, ll) => ll.lng >= b[0][0] && ll.lng <= b[1][0] && ll.lat >= b[0][1] && ll.lat <= b[1][1];
     const TILE_MIN = 5;
-    const TILE_MAX = 14;
+    const TILE_MAX = 13;
     const TILE_SIZE = 512;
-    // Lowest value the colour ramp has to cover (data minimum is about -9.5 m)
+    // Lowest value the colour ramp covers (10B goes down to about -6 m); values below it are clamped
+    // to the first colour, which is the right colour in every mode.
     const RANGE_MIN = -10;
     // GL JS bakes raster-color into a lookup table of this many steps over raster-color-range
-    const LUT_STEPS = 256;
+    const LUT_STEPS = 1024;  // COLOR_RAMP_RES, raised from 256 to 1024 in GL JS v3.18.1
+    // Cells cut at tiling time (> 50 m) carry REGION.aboveValue; everything at or above this is drawn as one class
+    const ABOVE_THRESHOLD = 50.5;
+    const ABOVE_COLOR = '#aeb7c1';
     const CLEAR = 'rgba(0, 0, 0, 0)';
 
-    const state = { mode: 'below', h: 3, opacity: 0.7, breaks: [-1, 0, 1, 2, 3, 5, 10, 20], hideAbove: true, resampling: 'nearest' };
+    const state = { mode: 'below', h: 3, opacity: 0.7, breaks: [-1, 0, 1, 2, 3, 5, 10, 20], resampling: 'nearest', boundaries: true };
 
     // Depth classes (H - elevation), shallow to deep
     const DEPTH_CLASSES = [
@@ -167,6 +204,22 @@
 
     // Build raster-color, raster-color-range and legend rows for the current state
     function buildStyle() {
+      const s = buildBaseStyle();
+      if (REGION.aboveValue === undefined) return s;
+      // Drop stops at or above the threshold, then paint the marker value in its own colour.
+      const expr = s.color.slice(0, 3);
+      for (let i = 3; i < s.color.length; i += 2) {
+        if (s.color[i] < ABOVE_THRESHOLD) expr.push(s.color[i], s.color[i + 1]);
+      }
+      expr.push(ABOVE_THRESHOLD, ABOVE_COLOR);
+      return {
+        color: expr,
+        range: [s.range[0], Math.max(s.range[1], REGION.aboveValue + 1)],
+        legend: [...s.legend, [ABOVE_COLOR, '50m 超（タイル作成時に除外）']]
+      };
+    }
+
+    function buildBaseStyle() {
       if (state.mode === 'below') {
         const h = state.h;
         return {
@@ -193,13 +246,11 @@
       const b = state.breaks;
       const colors = bandColors(b.length + 1);
       const expr = ['step', ['raster-value'], colors[0]];
-      b.forEach((v, i) => {
-        const last = i === b.length - 1;
-        expr.push(v, last && state.hideAbove ? CLEAR : colors[i + 1]);
-      });
+      // Every class is painted, including the one above the last break (up to 50 m; above that is the grey class)
+      b.forEach((v, i) => { expr.push(v, colors[i + 1]); });
       const legend = [[colors[0], `${fmt(b[0])} 未満`]];
       for (let i = 0; i < b.length - 1; i++) legend.push([colors[i + 1], `${fmt(b[i])} 〜 ${fmt(b[i + 1])}`]);
-      if (!state.hideAbove) legend.push([colors[b.length], `${fmt(b[b.length - 1])} 以上`]);
+      legend.push([colors[b.length], `${fmt(b[b.length - 1])} 以上`]);
       return {
         color: expr,
         range: [Math.min(RANGE_MIN, b[0] - 1), b[b.length - 1] + 1],
@@ -210,32 +261,84 @@
     const map = new mapboxgl.Map({
       container: 'map',
       style: 'mapbox://styles/mapbox/light-v11',
+      // Source credit for the GSI elevation data, shown in the attribution control
+      customAttribution: '<a href="https://service.gsi.go.jp/kiban/app/map/?search=dem" target="_blank" rel="noopener">国土地理院 基盤地図情報（数値標高モデル 10B）</a>',
       bounds: DATA_BOUNDS,
       fitBoundsOptions: { padding: { top: 40, bottom: 40, left: 340, right: 40 } },
-      maxZoom: 20
+      // Keep the camera over Japan, from Yonaguni / Okinotorishima to Etorofu / Minamitorishima, with a margin.
+      // maxBounds has no effect in the globe projection that GL JS v3 switches to at low zoom, so use Mercator.
+      maxBounds: [[120.0, 19.0], [156.0, 47.0]],
+      projection: 'mercator',
+      maxZoom: 18,
+      // Japanese place names and UI strings
+      language: 'ja'
     });
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
     map.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     map.on('load', () => {
       const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol');
-      map.addSource('dem', { type: 'raster-array', url: TILESET_URL });
+      PARTS.forEach((part) => {
+        map.addSource(part.id, { type: 'raster-array', url: `mapbox://${part.tileset}`, bounds: part.bounds.flat() });
+        map.addLayer({
+          id: part.id, type: 'raster', source: part.id, 'source-layer': SOURCE_LAYER,
+          paint: {
+            'raster-opacity': state.opacity,
+            'raster-resampling': state.resampling,
+            'raster-color-range-transition': { duration: 0 },
+            // Shorter cross-fade between zoom levels than the 300 ms default: while fading, the parent and
+            // child tiles are both drawn semi-transparent, so their colours flash on top of each other.
+            // Not too short: with 0 or 10 ms, after zooming out (z12 -> z11) most raster-array tiles were
+            // left undrawn (GL JS v3.36.1). 100 ms and 300 ms rendered correctly in the same test.
+            'raster-fade-duration': 100
+          }
+        }, firstSymbol ? firstSymbol.id : undefined);
+      });
+      // Cover the sea and rivers: the DEM has meaningless values there.
+      // Water goes right above the DEM, then bridges go back above the water so they stay visible.
+      const beforeId = firstSymbol ? firstSymbol.id : undefined;
+      ['waterway', 'water'].forEach((id) => { if (map.getLayer(id)) map.moveLayer(id, beforeId); });
+      map.getStyle().layers
+        .filter((l) => l.id.startsWith('bridge-'))
+        .forEach((l) => map.moveLayer(l.id, beforeId));
+      // Municipal boundaries: Mapbox Streets v8 "admin" lines with admin_level 2 are municipalities
+      // in Japan (wards of designated cities included). Drawn above the DEM and water, below labels.
       map.addLayer({
-        id: 'dem', type: 'raster', source: 'dem', 'source-layer': SOURCE_LAYER,
-        paint: { 'raster-opacity': state.opacity, 'raster-resampling': state.resampling, 'raster-color-range-transition': { duration: 0 } }
-      }, firstSymbol ? firstSymbol.id : undefined);
-      // Data extent outline
+        id: 'municipal-boundary', type: 'line', source: 'composite', 'source-layer': 'admin',
+        minzoom: 8,
+        filter: ['all',
+          ['==', ['get', 'admin_level'], 2],
+          ['==', ['get', 'maritime'], 'false'],
+          ['match', ['get', 'worldview'], ['all', 'JP'], true, false]
+        ],
+        layout: { 'line-join': 'round', visibility: state.boundaries ? 'visible' : 'none' },
+        paint: {
+          'line-color': '#323f4b',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.4, 11, 0.9, 14, 1.3, 16, 1.6],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 9, 0.9],
+          'line-dasharray': [3, 2]
+        }
+      }, beforeId);
+      // Prefecture boundaries: the style draws them below the DEM, where the fill washes them out.
+      // Move them (with their light halo) above the municipal lines and make them a darker, solid,
+      // wider line so the hierarchy reads prefecture > municipality.
+      ['admin-1-boundary-bg', 'admin-1-boundary'].forEach((id) => { if (map.getLayer(id)) map.moveLayer(id, beforeId); });
+      if (map.getLayer('admin-1-boundary')) {
+        map.setPaintProperty('admin-1-boundary', 'line-color', '#1f2933');
+        map.setPaintProperty('admin-1-boundary', 'line-dasharray', [1, 0]);
+        map.setPaintProperty('admin-1-boundary', 'line-width', ['interpolate', ['linear'], ['zoom'], 5, 0.6, 8, 1.1, 11, 1.8, 14, 2.4, 16, 2.8]);
+        map.setPaintProperty('admin-1-boundary', 'line-opacity', 0.85);
+      }
+      // Data extent outline (one rectangle per tileset)
       map.addSource('extent', {
         type: 'geojson',
         data: {
           type: 'Feature', properties: {},
           geometry: {
-            type: 'LineString',
-            coordinates: [
-              [DATA_BOUNDS[0][0], DATA_BOUNDS[0][1]], [DATA_BOUNDS[1][0], DATA_BOUNDS[0][1]],
-              [DATA_BOUNDS[1][0], DATA_BOUNDS[1][1]], [DATA_BOUNDS[0][0], DATA_BOUNDS[1][1]],
-              [DATA_BOUNDS[0][0], DATA_BOUNDS[0][1]]
-            ]
+            type: 'MultiLineString',
+            coordinates: PARTS.map(({ bounds: b }) => [
+              [b[0][0], b[0][1]], [b[1][0], b[0][1]], [b[1][0], b[1][1]], [b[0][0], b[1][1]], [b[0][0], b[0][1]]
+            ])
           }
         }
       });
@@ -247,11 +350,13 @@
     function apply() {
       const s = buildStyle();
       renderLegend(s);
-      if (!map.getLayer('dem')) return;
-      map.setPaintProperty('dem', 'raster-color', s.color);
-      map.setPaintProperty('dem', 'raster-color-range', s.range);
-      map.setPaintProperty('dem', 'raster-opacity', state.opacity);
-      map.setPaintProperty('dem', 'raster-resampling', state.resampling);
+      PARTS.forEach(({ id }) => {
+        if (!map.getLayer(id)) return;
+        map.setPaintProperty(id, 'raster-color', s.color);
+        map.setPaintProperty(id, 'raster-color-range', s.range);
+        map.setPaintProperty(id, 'raster-opacity', state.opacity);
+        map.setPaintProperty(id, 'raster-resampling', state.resampling);
+      });
     }
 
     function renderLegend(s) {
@@ -284,16 +389,27 @@
     let queryToken = 0;
     map.on('mousemove', async (e) => {
       const el = document.getElementById('i-elev');
-      if (typeof map.queryRasterValue !== 'function' || !map.getSource('dem')) { el.textContent = '（未対応）'; return; }
+      if (typeof map.queryRasterValue !== 'function' || !map.getSource(PARTS[0].id)) { el.textContent = '（未対応）'; return; }
       const my = ++queryToken;
       try {
-        const res = await map.queryRasterValue('dem', e.lngLat, { layerName: SOURCE_LAYER });
-        if (my !== queryToken) return;
-        let v = res && typeof res === 'object' && !Array.isArray(res) ? Object.values(res)[0] : res;
-        if (Array.isArray(v)) v = v[0];
-        if (v && typeof v === 'object') v = Object.values(v)[0];
-        if (Array.isArray(v)) v = v[0];
-        el.textContent = (typeof v === 'number' && Number.isFinite(v)) ? `${v.toFixed(2)}m` : 'データなし';
+        // Ask every tileset whose bounds contain the point (parts do not overlap); take the first value
+        let v;
+        for (const part of PARTS.filter((q) => inBounds(q.bounds, e.lngLat))) {
+          const res = await map.queryRasterValue(part.id, e.lngLat, { layerName: SOURCE_LAYER });
+          if (my !== queryToken) return;
+          v = res && typeof res === 'object' && !Array.isArray(res) ? Object.values(res)[0] : res;
+          if (Array.isArray(v)) v = v[0];
+          if (v && typeof v === 'object') v = Object.values(v)[0];
+          if (Array.isArray(v)) v = v[0];
+          if (typeof v === 'number' && Number.isFinite(v)) break;
+        }
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          el.textContent = 'データなし（海／範囲外）';
+        } else if (REGION.aboveValue !== undefined && v >= ABOVE_THRESHOLD) {
+          el.textContent = '50m 超';
+        } else {
+          el.textContent = `${v.toFixed(2)}m`;
+        }
       } catch (err) {
         if (my === queryToken) el.textContent = '–';
       }
@@ -348,7 +464,12 @@
       state.breaks = sorted;
       apply();
     });
-    document.getElementById('hide-above').addEventListener('change', (e) => { state.hideAbove = e.target.checked; apply(); });
+    document.getElementById('boundaries').addEventListener('change', (e) => {
+      state.boundaries = e.target.checked;
+      if (map.getLayer('municipal-boundary')) {
+        map.setLayoutProperty('municipal-boundary', 'visibility', state.boundaries ? 'visible' : 'none');
+      }
+    });
 
     const opInput = document.getElementById('opacity');
     opInput.addEventListener('input', () => {
@@ -358,6 +479,25 @@
     });
 
     // ---- Init ----
+    document.getElementById('region-name').textContent = `${REGION.name} 10B`;
+    document.getElementById('tileset-id').textContent = PARTS.length === 1
+      ? PARTS[0].tileset : `${PARTS[0].tileset.replace(/-p1-.*$/, '-p*')}（${PARTS.length} 本を重ねる）`;
+    if (REGION.aboveValue !== undefined) {
+      document.getElementById('cut-note').textContent =
+        '標高 50m より上は「50m 超」として灰色で塗ります。塗られていない陸地は、5A のデータがない所か、どの色の条件にも入らない所（たとえば「H 以下」では H〜50m）です。';
+    }
+    // The region switch is only useful with more than one region
+    document.getElementById('region-row').hidden = Object.keys(REGIONS).length < 2;
+    const regionSeg = document.getElementById('region');
+    Object.entries(REGIONS).forEach(([key, r]) => {
+      const b = document.createElement('button');
+      b.textContent = r.name;
+      b.classList.toggle('on', key === regionKey);
+      b.addEventListener('click', () => {
+        if (key !== regionKey) location.search = `?region=${key}`;
+      });
+      regionSeg.appendChild(b);
+    });
     document.getElementById('op-val').textContent = `${Math.round(state.opacity * 100)}%`;
     setH(state.h);
   </script>
