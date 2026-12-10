@@ -41,6 +41,33 @@ def mesh_extent(code1, r, c):
   return west, south, west + 7.5 / 60, south + 5 / 60
 
 
+def parse_mesh_name(filename):
+  """Return (code1, r, c) from a name like FG-GML-533946-DEM5A-....zip."""
+  m = NAME_RE.search(os.path.basename(filename))
+  if m is None:
+    raise ValueError(f"not an FG-GML 2nd-order mesh name: {filename}")
+  return m.group(1), int(m.group(2)), int(m.group(3))
+
+
+def zip_extent(zip_path):
+  """Return (west, south, east, north) of the mesh a zip covers, from its name."""
+  return mesh_extent(*parse_mesh_name(zip_path))
+
+
+def intersects(extent, bbox):
+  """True when two (west, south, east, north) boxes overlap (touching is not enough)."""
+  w, s, e, n = extent
+  bw, bs, be, bn = bbox
+  return w < be and e > bw and s < bn and n > bs
+
+
+def select_by_bbox(zips, bbox):
+  """Keep the zips whose mesh intersects bbox; keep all when bbox is None."""
+  if bbox is None:
+    return list(zips)
+  return [z for z in zips if intersects(zip_extent(z), bbox)]
+
+
 def parse_gml(data):
   """Return (lower, upper, ncols, nrows, start_index, values) from one GML."""
   lower = [float(v) for v in re.search(rb"<gml:lowerCorner>([^<]+)<", data).group(1).split()]
@@ -55,8 +82,7 @@ def parse_gml(data):
 
 def build_mesh(zip_path):
   """Assemble the full 2nd-order mesh grid at its native resolution."""
-  m = NAME_RE.search(os.path.basename(zip_path))
-  west, south, east, north = mesh_extent(m.group(1), int(m.group(2)), int(m.group(3)))
+  west, south, east, north = zip_extent(zip_path)
   grid = None
   with zipfile.ZipFile(zip_path) as zf:
     for name in zf.namelist():
@@ -71,7 +97,7 @@ def build_mesh(zip_path):
         height = round((north - south) / dy)
         grid = np.full((height, width), NODATA, dtype=np.float32)
       tile = np.full(ncols * nrows, NODATA, dtype=np.float32)
-      n = min(len(values), tile.size - offset)
+      n = max(0, min(len(values), tile.size - offset))
       # Sequence rule "+x-y": row-major from the north-west corner.
       tile[offset:offset + n] = values[:n]
       tile[tile < -9998] = NODATA
@@ -86,6 +112,8 @@ def downsample(grid, factor):
   if factor == 1:
     return grid
   h, w = grid.shape
+  if h % factor or w % factor:
+    raise ValueError(f"--factor {factor} does not divide a {w} x {h} grid")
   blocks = grid.reshape(h // factor, factor, w // factor, factor)
   valid = blocks != NODATA
   count = valid.sum(axis=(1, 3))
@@ -111,14 +139,19 @@ def write_tif(path, grid, extent):
   ds = None
 
 
+def mask_above(grid, max_elev, above_value=None):
+  """Replace cells above max_elev (in place) with nodata or above_value."""
+  if max_elev is not None:
+    grid[(grid > max_elev) & (grid != NODATA)] = NODATA if above_value is None else above_value
+  return grid
+
+
 def process(job):
   zip_path, out_dir, max_elev, above_value, factor = job
   grid, extent = build_mesh(zip_path)
   if grid is None:
     return zip_path, 0
-  grid = downsample(grid, factor)
-  if max_elev is not None:
-    grid[(grid > max_elev) & (grid != NODATA)] = NODATA if above_value is None else above_value
+  grid = mask_above(downsample(grid, factor), max_elev, above_value)
   kept = int((grid != NODATA).sum())
   if kept:
     name = os.path.basename(zip_path).replace(".zip", ".tif")
@@ -126,7 +159,7 @@ def process(job):
   return zip_path, kept
 
 
-def main():
+def parse_args(argv=None):
   ap = argparse.ArgumentParser()
   ap.add_argument("out_dir")
   ap.add_argument("zips", nargs="+")
@@ -136,23 +169,27 @@ def main():
   ap.add_argument("--factor", type=int, default=1)
   ap.add_argument("--bbox", type=float, nargs=4, metavar=("W", "S", "E", "N"))
   ap.add_argument("--jobs", type=int, default=os.cpu_count())
-  args = ap.parse_args()
+  args = ap.parse_args(argv)
+  if args.above_value is not None and args.max_elev is not None and args.above_value <= args.max_elev:
+    ap.error("--above-value must be greater than --max-elev")
+  if args.factor < 1:
+    ap.error("--factor must be 1 or more")
+  if args.jobs < 1:
+    ap.error("--jobs must be 1 or more")
+  for z in args.zips:
+    try:
+      parse_mesh_name(z)
+    except ValueError as e:
+      ap.error(str(e))
+  return args
 
-  zips = args.zips
-  if args.bbox:
-    bw, bs, be, bn = args.bbox
-    selected = []
-    for z in zips:
-      m = NAME_RE.search(os.path.basename(z))
-      w, s, e, n = mesh_extent(m.group(1), int(m.group(2)), int(m.group(3)))
-      if w < be and e > bw and s < bn and n > bs:
-        selected.append(z)
-    zips = selected
+
+def main(argv=None):
+  args = parse_args(argv)
+  zips = select_by_bbox(args.zips, args.bbox)
   os.makedirs(args.out_dir, exist_ok=True)
   print(f"{len(zips)} meshes", file=sys.stderr)
 
-  if args.above_value is not None and args.max_elev is not None and args.above_value <= args.max_elev:
-    ap.error("--above-value must be greater than --max-elev")
   jobs = [(z, args.out_dir, args.max_elev, args.above_value, args.factor) for z in zips]
   written = 0
   with Pool(args.jobs) as pool:
@@ -160,6 +197,7 @@ def main():
       written += kept > 0
       if i % 25 == 0 or i == len(jobs):
         print(f"  {i}/{len(jobs)} done, {written} written", file=sys.stderr)
+  return written
 
 
 if __name__ == "__main__":

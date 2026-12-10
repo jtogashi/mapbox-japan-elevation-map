@@ -38,13 +38,12 @@ mapbox-japan-elevation-raster-map/
 ├── recipes/
 │   ├── recipe-dem5m.json / recipe-dem1m.json   # ベクター用レシピ
 │   ├── recipe-dem10b-raster.json               # 10B ラスター用レシピ（z5–13）
-│   ├── recipe-dem5a-jp-{p1-kyushu,p2-chubu-w,p3-kinki,p4-kanto-tohoku,p5-hokkaido}-raster.json
-│   │                                           # 全国 5A の地域ごとのレシピ（z5–12。p5 だけ offset -200）
-│   └── recipe-islands-raster.json              # 5A+10B 2 バンド用レシピ（今は source_rules を外してある）
+│   └── recipe-dem5a-jp-{p1-kyushu,p2-chubu-w,p3-kinki,p4-kanto-tohoku,p5-hokkaido}-raster.json
+│                                               # 全国 5A の地域ごとのレシピ（z5–12。p5 だけ offset -200）
 ├── scripts/
 │   ├── fgd_zip_to_tif.py        # zip を展開せずに読み、2 次メッシュごとの GeoTIFF にする（標高で切る・切った所に決まった値を入れる・粗くする・並列）
-│   ├── fgd_dem_to_asc.py        # GML → ESRI ASCII グリッド（正規表現で読むので XSD は不要）
-│   └── build_islands_2band.sh   # 地域ごとに 2 バンド GeoTIFF（1 = 5A、2 = 10B）を作る
+│   └── fgd_dem_to_asc.py        # GML → ESRI ASCII グリッド（正規表現で読むので XSD は不要）
+├── tests/                       # scripts/ のテスト（unittest。合成した小さな GML・zip・asc で動かす）
 ├── build/
 │   ├── asc5m/                   # 533946 の 5A を変換した ASCII グリッド（100 本）
 │   ├── dem5m.vrt / dem5m.tif    # 533946 の 5A を 1 枚にしたもの
@@ -58,17 +57,12 @@ mapbox-japan-elevation-raster-map/
 │       ├── asc5a/               # 5A の ASCII グリッド（3 次メッシュ単位、3,138 本）
 │       ├── asc10b/              # 10B の ASCII グリッド（2 次メッシュ単位、106 本）
 │       └── tif/
-│           ├── islands_{yaeyama,miyako,okinawa,amami,ogasawara}.tif  # 地域ごとの 2 バンド GeoTIFF
-│           ├── {地域}_5a.tif / {地域}_10b.tif   # 上の 2 バンドを作る前の、地域・種類ごとの 1 バンド GeoTIFF
-│           ├── {地域}_5a.vrt / _10b.vrt / _all.vrt / _stack.vrt   # build_islands_2band.sh の中間 VRT
-│           ├── dem10b.tif / dem10b.vrt   # 10B だけを 0.4 秒格子で 1 枚にしたもの（58MB）
-│           └── islands_all.vrt           # 5 地域をつないだ VRT（band metadata 付き）
+│           ├── dem10b.tif / dem10b.vrt   # 10B だけを 0.4 秒格子で 1 枚にしたもの（58MB）。10B タイルセットの入力
+│           └── （ほかのファイル）        # §5 の試みで作った 2 バンド GeoTIFF とその中間ファイル。今は使っていない
 └── .claude/launch.json   # "static": python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
 **元データについて:** `data/` には、国土地理院の基盤地図情報からダウンロードした DEM の zip を、種類ごとのフォルダに入れています。zip の名前は `FG-GML-{2次メッシュ番号}-{種類}-{日付}.zip` です。必要なメッシュはそこから探してください。元データは重く、入手元も別なので、git では管理しません。`.gitignore` で `data/` と `build/` を除外しています。
-
-- `{地域}_5a.tif` は、方針 1（§6）で 5A だけのタイルセットを作るときの入力にそのまま使えます（例: `okinawa_5a.tif`、`amami_5a.tif`、`ogasawara_5a.tif`）。
 
 **ページの名前:** 表示に使うタイルの種類を名前の最後に付けています（`-raster` はラスター、`-vector` はベクター）。
 
@@ -145,10 +139,15 @@ mapbox-japan-elevation-raster-map/
 
   5A と 10B の数は ASCII グリッドの数です（5A は 3 次メッシュ単位、10B は 2 次メッシュ単位）。
 
-- **地域ごとの 2 バンド GeoTIFF** は `scripts/build_islands_2band.sh build/islands` で作りました。
-  - 0.2 秒の共通格子に揃え、10B は nearest で 2 倍に細かくしています（1 画素を 2×2 に複製するだけ）。
-  - バンドには `DEM_TYPE=dem5a` / `dem10b` というメタデータと説明を付けています。
-  - 標高の範囲は -6.19〜694.5m です。
+- **10B タイルセットの入力（`build/islands/tif/dem10b.tif`）:** `asc10b/` の 106 本を 0.4 秒格子のまま 1 枚にしたものです（49,500×28,500、Float32、nodata -9999）。作ったときのコマンドは記録が残っていないため、下はファイルの中身（VRT の内容と GeoTIFF の作成オプション）から起こしたものです。
+  ```
+  cd build/islands
+  gdalbuildvrt -a_srs EPSG:6668 tif/dem10b.vrt asc10b/*.asc
+  gdal_translate tif/dem10b.vrt tif/dem10b.tif \
+    -co TILED=YES -co BLOCKXSIZE=512 -co BLOCKYSIZE=512 -co COMPRESS=DEFLATE -co PREDICTOR=3
+  tilesets upload-raster-source jtogashi tsunami-dem10b-raster tif/dem10b.tif
+  ```
+- **地域ごとの 2 バンド GeoTIFF（§5 の試み用）:** `scripts/build_islands_2band.sh` で、0.2 秒の共通格子に 5A と 10B を重ねて作りました。10B を単独のタイルセットにしたので、このスクリプトとレシピ `recipe-islands-raster.json` は 2026-12-10 に削除しました。必要になったら git の履歴（コミット 3cbb661 まで）から戻せます。戻すときは、`gdalbuildvrt` に `-resolution highest` を付けてください。付けないと、解像度の違う 5A と 10B を束ねたときに平均の 0.3 秒の格子になり、範囲の南端・東端が最大 1 マス欠けることがあります。
 
 ---
 
@@ -293,3 +292,12 @@ build/japan-mark50/run_publish.sh p1-kyushu p2-chubu-w p3-kinki p4-kanto-tohoku 
 - レシピは `recipes/` にあります。`tilesets` コマンドでは `recipes/recipe-xxx.json` のように指定します。
 - GML は `data/` の zip から展開し直せます（`fgd_zip_to_tif.py` は zip を展開せずに読みます）。
 - `rm` と `rm -rf` は権限設定で拒否されます。ファイルの削除は、ユーザーに頼んでください。
+
+### テスト
+```
+/opt/homebrew/opt/python@3.13/bin/python3.13 -m unittest discover -s tests -v
+```
+- `scripts/` を変えたら実行してください。数秒で終わり、`data/` と `build/` には触りません。
+- numpy・GDAL を使うテストは、それらが入っていない `python3` で実行すると skip されます。全部を動かすには上の `python3.13` を使います。
+- テストを足したときに見つかって直したこと（2026-12-10）:
+  - `fgd_zip_to_tif.py`: 格子の幅や高さを割り切れない `--factor`（例: 1125×750 の 10B に `--factor 2`）は、reshape のエラーではなく、原因が分かるメッセージで止まるようにしました。オプションの誤りは、出力フォルダを作る前に検出します。
