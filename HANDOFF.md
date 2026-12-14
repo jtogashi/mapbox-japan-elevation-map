@@ -93,7 +93,9 @@ mapbox-japan-elevation-raster-map/
 - `build_pages.js` は、`PAGES` の HTML、`js/*.js`、`css/*.css` をコピーします。シークレット `MAPBOX_PUBLIC_TOKEN` から `config.js` を書き、トップの `index.html`（`PAGES` の先頭へ移るだけ）を作ります。
 - トークンは `js/token.js` の `checkToken` で確かめ、`pk.` 以外なら止まります。エラーの文にトークンは入れません。シークレットが空なら `config.js` は作らず、警告を出します（ページはトークンの入力画面を出します）。
 - 公開した `config.js` は誰でも読めるので、Pages のアドレスに URL 制限をかけた公開トークンを使います。手元用（localhost 制限）とは別のトークンにするのが安全です。
-- 2026-12-14 の時点で、このリポジトリには GitHub のリモートがなく、ワークフローはまだ GitHub で動かしていません。手元で `_site/` を作り、`http://localhost:8765/_site/` で開いて、サブパスでもトップから全国 5A のページへ移り、地図とページ切り替えが動くことを確かめただけです。
+- **公開先:** リポジトリ `jtogashi/mapbox-japan-elevation-map`（公開）。ページは https://jtogashi.github.io/mapbox-japan-elevation-map/ です。Pages の Source は「GitHub Actions」で、シークレット `MAPBOX_PUBLIC_TOKEN` に、Pages のアドレスに URL 制限をかけた公開トークンを入れています。
+- 2026-12-14 に初めて push し、ワークフローは成功しました（build・deploy とも約 11 秒、テスト 53 件が通過）。公開先で 4 ページとも、トークンの入力画面が出ずに地図とデータが出ること、トップから全国 5A のページへ移ることを確かめました。
+- リポジトリは公開なので、HANDOFF.md や recipes/ も誰でも読めます。`data/`・`build/`・`config.js`・`_site/` は git に入れていません。
 - Actions の版（2026-12-14 時点の最新）: checkout v7、setup-node v7、configure-pages v6、upload-pages-artifact v5、deploy-pages v5。
 
 **トークン:** トークンを git の履歴に残さないため、HTML には書きません。各ページは `js/token.js` の `MapboxToken.ensureToken()` でトークンを決めます。順番は、画面の入力画面で入れて localStorage（キー `mapboxAccessToken`）に保存したもの → `config.js` の `window.MAPBOX_ACCESS_TOKEN`（`.gitignore` で除外。`config.example.js` をコピーして作る）です。どちらもないときは入力画面を出し、ページのスクリプトを例外で止めます（保存すると読み直します）。画面の上の真ん中の「Mapbox トークン」ボタンでいつでも入力画面を開けます。`MapboxToken.watch(map)` は、地図の読み込みが 401・403 で断られたときに入力画面を出します。`pk.` の形でないもの、`sk.`・`tk.` は保存できません（2026-12-14 追加）。
