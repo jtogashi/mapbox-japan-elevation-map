@@ -1,0 +1,49 @@
+/* Shared look of every viewer page: the control panel sits top-left at the same size on all pages,
+   with the page switcher (js/page-nav.js) at its top. Page-specific parts stay in each page. */
+:root {
+  --panel-bg: rgba(255, 255, 255, 0.96);
+  --ink: #1f2933;
+  --muted: #616e7c;
+  --line: #d9dee3;
+  --accent: #1f6feb;
+  --font: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --panel-left: 12px;
+  --panel-width: 310px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: var(--font); color: var(--ink); }
+
+/* ---- Control panel ---- */
+#panel {
+  position: absolute; left: var(--panel-left); top: 12px; z-index: 5;
+  width: var(--panel-width); max-height: calc(100% - 40px); overflow: auto;
+  background: var(--panel-bg); border-radius: 8px; padding: 12px 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); font-size: 13px;
+}
+#panel h1 { font-size: 15px; margin: 0 0 2px; }
+#panel .sub { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+.row { margin: 12px 0; }
+.lbl { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.lbl b { color: var(--ink); font-variant-numeric: tabular-nums; font-size: 14px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: #fff; padding: 6px 4px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ink); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: #fff; }
+input[type=range] { width: 100%; margin: 0; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 4px; }
+.note { font-size: 11px; color: var(--muted); }
+.note a { color: var(--accent); }
+#legend .item { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 17px; font-variant-numeric: tabular-nums; }
+#legend .sw { width: 16px; height: 11px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.15); flex: none; }
+
+/* ---- Page switcher ---- */
+#page-nav { margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#page-nav .nav-title { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+#page-nav .nav-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#page-nav a {
+  display: block; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff;
+  font-size: 11px; line-height: 1.35; color: var(--ink); text-decoration: none;
+}
+#page-nav a:hover { border-color: var(--accent); color: var(--accent); }
+#page-nav a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; cursor: default; }
+#page-nav a .nav-kind { display: block; font-size: 10px; opacity: 0.75; font-weight: 400; }

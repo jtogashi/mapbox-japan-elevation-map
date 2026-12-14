@@ -34,7 +34,9 @@ mapbox-japan-elevation-raster-map/
 │   ├── raster-viewer.js         # dem5a-raster.html と dem10b-raster.html の共通部分（色・凡例・範囲・カーソル位置の値の取り出しなど）
 │   ├── vector-compare.js        # dem5a-vs-dem1a-vector.html の標高帯と式
 │   ├── terrain-dem.js           # mapbox-terrain-dem-raster.html の Terrain-RGB のデコードとタイル座標
-│   └── token.js                 # 全ページ共通の Mapbox トークンの入力画面（localStorage に保存、config.js が予備）
+│   ├── token.js                 # 全ページ共通の Mapbox トークンの入力画面（localStorage に保存、config.js が予備）
+│   └── page-nav.js              # 全ページ共通のページ切り替え（パネルの上に出す）。ページを足したら PAGES に加える
+├── css/common.css               # 全ページ共通の見た目（左上の操作パネル、ボタン、凡例、ページ切り替え）
 ├── config.example.js   # Mapbox トークンの設定の見本。config.js にコピーして使う
 ├── config.js           # 実際のトークン（git の対象外、なくてもよい）。各ページが読み込む
 ├── data/                        # 元データ（国土地理院の zip）。重いので git 管理の対象外にする想定
@@ -74,6 +76,8 @@ mapbox-japan-elevation-raster-map/
 **ページの名前:** 表示に使うタイルの種類を名前の最後に付けています（`-raster` はラスター、`-vector` はベクター）。
 
 **ページの見方:** 公開トークンは localhost と 127.0.0.1 でしか使えないように制限してあります。ページは `file://` で開かず、`http://localhost:8765/xxx.html` で開いてください。
+
+**ページの作り:** どのページも、操作パネルを `<div id="panel">` として左上（幅 310px）に置き、見た目は `css/common.css` で揃えています。`js/page-nav.js` がパネルの先頭にページ切り替えを入れます。ページの一覧は `PAGES` にあり、テスト（`tests/js/page-nav.test.js`）が、フォルダの HTML がすべて `PAGES` に入っていて、どのページも共通の CSS と切り替えを読んでいることを確かめます。比較ページは、パネルが地図に重なるので、データ範囲に合わせるときに左を空けています（スワイプのときだけ。左右に並べるときは地図が半分の幅なので空けません）（2026-12-14）。
 
 **トークン:** トークンを git の履歴に残さないため、HTML には書きません。各ページは `js/token.js` の `MapboxToken.ensureToken()` でトークンを決めます。順番は、画面の入力画面で入れて localStorage（キー `mapboxAccessToken`）に保存したもの → `config.js` の `window.MAPBOX_ACCESS_TOKEN`（`.gitignore` で除外。`config.example.js` をコピーして作る）です。どちらもないときは入力画面を出し、ページのスクリプトを例外で止めます（保存すると読み直します）。画面の上の真ん中の「Mapbox トークン」ボタンでいつでも入力画面を開けます。`MapboxToken.watch(map)` は、地図の読み込みが 401・403 で断られたときに入力画面を出します。`pk.` の形でないもの、`sk.`・`tk.` は保存できません（2026-12-14 追加）。
 

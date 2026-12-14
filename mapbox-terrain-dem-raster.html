@@ -8,32 +8,43 @@
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
   <script src="config.js"></script>
   <script src="js/token.js"></script>
+  <script src="js/page-nav.js"></script>
   <script src="js/terrain-dem.js"></script>
+  <link href="css/common.css" rel="stylesheet">
   <style>
-    html, body, #map { margin: 0; height: 100%; }
-    .panel {
-      position: absolute; top: 12px; left: 12px; z-index: 1;
-      background: rgba(255, 255, 255, 0.95); padding: 10px 14px; border-radius: 6px;
-      font: 13px/1.5 system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-    }
-    .panel label { display: block; margin-top: 6px; }
-    .panel input { width: 180px; vertical-align: middle; }
-    .swatch { display: inline-block; width: 12px; height: 12px; background: #1e64ff; margin-right: 4px; vertical-align: -1px; }
+    #map { position: absolute; inset: 0; }
   </style>
 </head>
 <body>
   <div id="map"></div>
-  <div class="panel">
-    <div><span class="swatch"></span><b>標高 <span id="thVal">3.0</span> m 以下</b></div>
-    <label>しきい値
-      <input id="th" type="range" min="0" max="10" step="0.5" value="3" />
-    </label>
-    <label>不透明度
-      <input id="op" type="range" min="0" max="1" step="0.05" value="0.6" />
-    </label>
-    <div style="margin-top:6px">リサンプリング
-      <label style="display:inline;margin-left:6px"><input type="radio" name="resampling" value="linear" checked style="width:auto" /> linear</label>
-      <label style="display:inline;margin-left:6px"><input type="radio" name="resampling" value="nearest" style="width:auto" /> nearest</label>
+  <div id="panel">
+    <h1>標高しきい値ビューア（Terrain-DEM）</h1>
+    <div class="sub">mapbox.mapbox-terrain-dem-v1 ・ z0–14 ・ 約 10m 格子（z14）</div>
+    <div class="note">Mapbox 標準の標高データで、標高 H 以下を塗ります。地図をクリックすると、その地点の標高が出ます。</div>
+
+    <div class="row">
+      <div class="lbl">しきい値 H（標高） <b id="thVal">–</b></div>
+      <input id="th" type="range" min="0" max="10" step="0.5" value="3">
+    </div>
+
+    <div class="row">
+      <div class="lbl">不透明度 <b id="op-val">–</b></div>
+      <input id="op" type="range" min="0" max="1" step="0.05" value="0.6">
+    </div>
+
+    <div class="row">
+      <div class="lbl">表示時の補間（raster-resampling）</div>
+      <div class="seg" id="resampling">
+        <button data-v="nearest">nearest</button>
+        <button data-v="linear" class="on">linear</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="lbl">凡例</div>
+      <div id="legend">
+        <div class="item"><span class="sw" style="background: rgb(30, 100, 255)"></span><span id="legend-text">–</span></div>
+      </div>
     </div>
   </div>
 
@@ -59,6 +70,8 @@
     const FILL_RGB = [30, 100, 255];
 
     let threshold = 3;
+    // Resampling of the colourised tile image when it is scaled on screen
+    let resampling = 'linear';
     // Decoded elevations per tile, so changing the threshold only recolours
     const elevCache = new Map();
 
@@ -111,30 +124,39 @@
         type: 'raster',
         source: 'low-elevation',
         paint: {
-          'raster-opacity': 0.6,
+          'raster-opacity': Number(document.getElementById('op').value),
           'raster-fade-duration': 0,
-          // Resampling of the colourised tile image when it is scaled on screen
-          'raster-resampling': document.querySelector('input[name="resampling"]:checked').value
+          'raster-resampling': resampling
         }
       }, 'water');
     });
 
     const th = document.getElementById('th');
     const op = document.getElementById('op');
+    function showThreshold() {
+      document.getElementById('thVal').textContent = `${threshold}m`;
+      document.getElementById('legend-text').textContent = `標高 ${threshold}m 以下`;
+    }
     th.addEventListener('input', () => {
       threshold = Number(th.value);
-      document.getElementById('thVal').textContent = threshold.toFixed(1);
+      showThreshold();
       // update() is injected by GL JS and reloads all tiles of the custom source
       if (lowElevationSource.update) lowElevationSource.update();
     });
+    function showOpacity() {
+      document.getElementById('op-val').textContent = `${Math.round(Number(op.value) * 100)}%`;
+    }
     op.addEventListener('input', () => {
+      showOpacity();
       if (map.getLayer('low-elevation')) map.setPaintProperty('low-elevation', 'raster-opacity', Number(op.value));
     });
-    document.querySelectorAll('input[name="resampling"]').forEach((el) => {
-      el.addEventListener('change', () => {
-        if (map.getLayer('low-elevation')) map.setPaintProperty('low-elevation', 'raster-resampling', el.value);
-      });
-    });
+    document.querySelectorAll('#resampling button').forEach((b) => b.addEventListener('click', () => {
+      resampling = b.dataset.v;
+      document.querySelectorAll('#resampling button').forEach((x) => x.classList.toggle('on', x === b));
+      if (map.getLayer('low-elevation')) map.setPaintProperty('low-elevation', 'raster-resampling', resampling);
+    }));
+    showThreshold();
+    showOpacity();
 
     // Look up the DEM pixel under a point at the source's max zoom (z14, ~10 m/px)
     async function elevationAt(lngLat) {

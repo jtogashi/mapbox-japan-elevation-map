@@ -8,18 +8,10 @@
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.js"></script>
   <script src="config.js"></script>
   <script src="js/token.js"></script>
+  <script src="js/page-nav.js"></script>
   <script src="js/vector-compare.js"></script>
+  <link href="css/common.css" rel="stylesheet">
   <style>
-    :root {
-      --panel-bg: rgba(255, 255, 255, 0.96);
-      --ink: #1f2933;
-      --muted: #616e7c;
-      --line: #d9dee3;
-      --accent: #1f6feb;
-      --font: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; font-family: var(--font); color: var(--ink); }
     #stage { position: absolute; inset: 0; overflow: hidden; background: #eef1f4; }
     .map { position: absolute; top: 0; bottom: 0; }
 
@@ -50,25 +42,11 @@
     .side-label .status { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .side-label .status.none { color: #b42318; font-weight: 600; }
     .side-label .status.over { color: #9a6700; }
-    #label-a { left: 12px; }
-    #label-b { right: 12px; text-align: right; }
+    /* The control panel takes the top-left corner (css/common.css), so the 5m label sits to its right */
+    #label-a { left: calc(var(--panel-left) + var(--panel-width) + 12px); }
+    /* Clear of the navigation control in the top-right corner */
+    #label-b { right: 52px; text-align: right; }
 
-    #panel {
-      position: absolute; left: 12px; bottom: 28px; z-index: 5; width: 300px;
-      background: var(--panel-bg); border-radius: 8px; padding: 12px 14px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); font-size: 13px;
-    }
-    #panel h1 { font-size: 15px; margin: 0 0 8px; }
-    .row { margin: 10px 0; }
-    .row > .lbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
-    .row > .lbl b { color: var(--ink); font-variant-numeric: tabular-nums; }
-    .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-    .seg button {
-      flex: 1; border: 0; background: #fff; padding: 6px 4px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ink);
-    }
-    .seg button + button { border-left: 1px solid var(--line); }
-    .seg button.on { background: var(--accent); color: #fff; }
-    input[type=range] { width: 100%; margin: 0; }
     .ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 2px; }
     .zoom-jumps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
     .zoom-jumps button {
@@ -76,15 +54,13 @@
       font: inherit; font-size: 11px; cursor: pointer; font-variant-numeric: tabular-nums;
     }
     .zoom-jumps button.cur { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-    .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    .check { margin-top: 0; }
     .btn {
       border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 8px;
       font: inherit; font-size: 12px; cursor: pointer;
     }
 
     #legend { margin-top: 6px; }
-    #legend .item { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 16px; }
-    #legend .sw { width: 14px; height: 10px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.15); }
     #legend.cols { columns: 2; column-gap: 10px; }
 
     #inspect {
@@ -124,6 +100,7 @@
 
   <div id="panel">
     <h1>標高帯 1m / 5m 比較</h1>
+    <div class="sub">jtogashi.tsunami-dem5m-533946 / dem1m-533946 ・ 東京東部（2 次メッシュ 533946）</div>
 
     <div class="row">
       <div class="lbl">表示モード</div>
@@ -195,13 +172,16 @@
 
     const { bandLabel, floodColorExpr, floodOpacityExpr } = VC;
     const bandColorExpr = () => VC.bandColorExpr(BANDS);
+    // Keep the data clear of the control panel in the top-left corner. Side by side, each map is only
+    // half the stage, so the panel's width would not fit as padding there.
+    const fitPadding = () => (state.mode === 'swipe' ? { top: 40, bottom: 40, left: 340, right: 40 } : 40);
 
     function makeMap(id, key) {
       const map = new mapboxgl.Map({
         container: id,
         style: 'mapbox://styles/mapbox/light-v11',
         bounds: DATA_BOUNDS,
-        fitBoundsOptions: { padding: 40 },
+        fitBoundsOptions: { padding: fitPadding() },
         minZoom: 0,
         maxZoom: 20,
         attributionControl: key === 'b'
@@ -377,7 +357,7 @@
       maps.forEach(applyPaint);
     });
 
-    document.getElementById('fit').addEventListener('click', () => mapA.fitBounds(DATA_BOUNDS, { padding: 40 }));
+    document.getElementById('fit').addEventListener('click', () => mapA.fitBounds(DATA_BOUNDS, { padding: fitPadding() }));
 
     const zoomInput = document.getElementById('zoom');
     zoomInput.addEventListener('input', () => mapA.jumpTo({ zoom: Number(zoomInput.value) }));
