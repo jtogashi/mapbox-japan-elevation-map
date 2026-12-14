@@ -11,6 +11,7 @@
   <script src="js/page-nav.js"></script>
   <script src="js/map-locale.js"></script>
   <script src="js/raster-viewer.js"></script>
+  <script src="js/url-state.js"></script>
   <link href="css/common.css" rel="stylesheet">
   <style>
     #map { position: absolute; inset: 0; }
@@ -131,7 +132,21 @@
     const TILE_MAX = 13;
     const TILE_SIZE = 512;
 
-    const state = { mode: 'below', h: 3, opacity: 0.7, breaks: [-1, 0, 1, 2, 3, 5, 10, 20], resampling: 'nearest', boundaries: true };
+    const DEFAULTS = { mode: 'below', h: 3, opacity: 0.7, breaks: [-1, 0, 1, 2, 3, 5, 10, 20], resampling: 'nearest', boundaries: true };
+    // Settings kept in the URL query (?mode=depth&h=5 ...) so a URL can be shared with them; the camera
+    // goes in the hash (#zoom/lat/lng). Values missing from or invalid in the URL fall back to DEFAULTS.
+    const URL_SCHEMA = {
+      mode: { type: 'enum', values: ['below', 'depth', 'bands'] },
+      h: { type: 'number', min: -10, max: 100 },
+      breaks: { type: 'numbers' },
+      opacity: { type: 'number', min: 0, max: 1 },
+      resampling: { type: 'enum', values: ['nearest', 'linear'] },
+      boundaries: { type: 'bool' }
+    };
+    const state = { ...DEFAULTS, ...UrlState.parse(location.search, URL_SCHEMA) };
+    // Sorted and without duplicates, as if typed into the breaks box
+    state.breaks = RV.parseBreaks(state.breaks.join(',')).breaks;
+    const updateUrl = UrlState.bind(state, DEFAULTS, URL_SCHEMA);
     const fmt = RV.fmt;
     const buildStyle = () => RV.buildStyle(state, REGION);
 
@@ -147,6 +162,8 @@
       maxBounds: [[120.0, 19.0], [156.0, 47.0]],
       projection: 'mercator',
       maxZoom: 18,
+      // Camera in the URL hash; when the URL has one it wins over bounds
+      hash: true,
       // Japanese labels and the Japanese worldview (js/map-locale.js)
       ...MapLocale.mapOptions()
     });
@@ -234,6 +251,7 @@
         map.setPaintProperty(id, 'raster-opacity', state.opacity);
         map.setPaintProperty(id, 'raster-resampling', state.resampling);
       });
+      updateUrl();
     }
 
     function renderLegend(s) {
@@ -280,13 +298,14 @@
     function setSeg(id, v) {
       document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
     }
-    document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => {
-      state.mode = b.dataset.v;
+    function setMode(mode) {
+      state.mode = mode;
       setSeg('mode', state.mode);
       document.getElementById('h-row').hidden = state.mode === 'bands';
       document.getElementById('bands-row').hidden = state.mode !== 'bands';
       apply();
-    }));
+    }
+    document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.v)));
     document.querySelectorAll('#resampling button').forEach((b) => b.addEventListener('click', () => {
       state.resampling = b.dataset.v;
       setSeg('resampling', state.resampling);
@@ -328,6 +347,7 @@
       if (map.getLayer('municipal-boundary')) {
         map.setLayoutProperty('municipal-boundary', 'visibility', state.boundaries ? 'visible' : 'none');
       }
+      updateUrl();
     });
 
     const opInput = document.getElementById('opacity');
@@ -352,11 +372,22 @@
       b.textContent = r.name;
       b.classList.toggle('on', key === regionKey);
       b.addEventListener('click', () => {
-        if (key !== regionKey) location.search = `?region=${key}`;
+        // Keep the other settings; drop the camera hash so the new region is framed
+        if (key === regionKey) return;
+        const params = new URLSearchParams(location.search);
+        params.set('region', key);
+        location.href = `${location.pathname}?${params.toString().replace(/%2C/gi, ',')}`;
       });
       regionSeg.appendChild(b);
     });
+    // Show the settings taken from the URL (or the defaults) in the controls
+    setSeg('resampling', state.resampling);
+    document.getElementById('breaks').value = state.breaks.join(', ');
+    document.getElementById('boundaries').checked = state.boundaries;
+    opInput.value = state.opacity;
+    state.opacity = Number(opInput.value);
     document.getElementById('op-val').textContent = `${Math.round(state.opacity * 100)}%`;
+    setMode(state.mode);
     setH(state.h);
   </script>
 </body>

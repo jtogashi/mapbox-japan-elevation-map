@@ -13,10 +13,13 @@ test('every listed page exists and every viewer page is listed', () => {
   assert.deepEqual(listed, onDisk);
 });
 
-test('every page loads the switcher and the shared stylesheet, and has a #panel', () => {
+test('every page loads the switcher, the URL settings and the shared stylesheet, and has a #panel', () => {
   for (const { href } of PN.PAGES) {
     const html = fs.readFileSync(path.join(ROOT, href), 'utf8');
     assert.match(html, /<script src="js\/page-nav\.js"><\/script>/, href);
+    // Settings are shared through the URL on every page (js/url-state.js)
+    assert.match(html, /<script src="js\/url-state\.js"><\/script>/, href);
+    assert.match(html, /UrlState\.bind\(/, href);
     assert.match(html, /<link href="css\/common\.css" rel="stylesheet">/, href);
     assert.match(html, /<div id="panel">/, href);
   }

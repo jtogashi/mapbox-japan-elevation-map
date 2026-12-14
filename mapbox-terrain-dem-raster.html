@@ -11,6 +11,7 @@
   <script src="js/page-nav.js"></script>
   <script src="js/map-locale.js"></script>
   <script src="js/terrain-dem.js"></script>
+  <script src="js/url-state.js"></script>
   <link href="css/common.css" rel="stylesheet">
   <style>
     #map { position: absolute; inset: 0; }
@@ -56,11 +57,31 @@
     // Rough bounding box of Japan; DEM tiles are only requested inside it
     const JAPAN_BOUNDS = [122.0, 20.0, 154.0, 46.0];
 
+    const th = document.getElementById('th');
+    const op = document.getElementById('op');
+    // Settings kept in the URL query (?h=5&opacity=0.8&resampling=nearest) so a URL can be shared with
+    // them; the camera goes in the hash (#zoom/lat/lng). Missing or invalid values keep the defaults.
+    const DEFAULTS = { h: 3, opacity: 0.6, resampling: 'linear' };
+    const URL_SCHEMA = {
+      h: { type: 'number', min: Number(th.min), max: Number(th.max) },
+      opacity: { type: 'number', min: 0, max: 1 },
+      resampling: { type: 'enum', values: ['nearest', 'linear'] }
+    };
+    const settings = { ...DEFAULTS, ...UrlState.parse(location.search, URL_SCHEMA) };
+    // Snap to the sliders' steps by letting the inputs take the values
+    th.value = settings.h;
+    settings.h = Number(th.value);
+    op.value = settings.opacity;
+    settings.opacity = Number(op.value);
+    const updateUrl = UrlState.bind(settings, DEFAULTS, URL_SCHEMA);
+
     const map = new mapboxgl.Map({
       container: 'map',
       style: 'mapbox://styles/mapbox/light-v11',
       center: [139.8, 35.65],
       zoom: 10,
+      // Camera in the URL hash; when the URL has one it wins over center and zoom
+      hash: true,
       // Japanese labels and the Japanese worldview (js/map-locale.js)
       ...MapLocale.mapOptions()
     });
@@ -73,9 +94,9 @@
     const TILE_SIZE = 256;
     const FILL_RGB = [30, 100, 255];
 
-    let threshold = 3;
+    let threshold = settings.h;
     // Resampling of the colourised tile image when it is scaled on screen
-    let resampling = 'linear';
+    let resampling = settings.resampling;
     // Decoded elevations per tile, so changing the threshold only recolours
     const elevCache = new Map();
 
@@ -135,14 +156,14 @@
       }, 'water');
     });
 
-    const th = document.getElementById('th');
-    const op = document.getElementById('op');
     function showThreshold() {
       document.getElementById('thVal').textContent = `${threshold}m`;
       document.getElementById('legend-text').textContent = `標高 ${threshold}m 以下`;
     }
     th.addEventListener('input', () => {
       threshold = Number(th.value);
+      settings.h = threshold;
+      updateUrl();
       showThreshold();
       // update() is injected by GL JS and reloads all tiles of the custom source
       if (lowElevationSource.update) lowElevationSource.update();
@@ -152,15 +173,25 @@
     }
     op.addEventListener('input', () => {
       showOpacity();
+      settings.opacity = Number(op.value);
+      updateUrl();
       if (map.getLayer('low-elevation')) map.setPaintProperty('low-elevation', 'raster-opacity', Number(op.value));
     });
     document.querySelectorAll('#resampling button').forEach((b) => b.addEventListener('click', () => {
       resampling = b.dataset.v;
-      document.querySelectorAll('#resampling button').forEach((x) => x.classList.toggle('on', x === b));
+      settings.resampling = resampling;
+      updateUrl();
+      showResampling();
       if (map.getLayer('low-elevation')) map.setPaintProperty('low-elevation', 'raster-resampling', resampling);
     }));
+    function showResampling() {
+      document.querySelectorAll('#resampling button').forEach((x) => x.classList.toggle('on', x.dataset.v === resampling));
+    }
     showThreshold();
     showOpacity();
+    showResampling();
+    // Rewrite the URL with the values the sliders snapped to
+    updateUrl();
 
     // Look up the DEM pixel under a point at the source's max zoom (z14, ~10 m/px)
     async function elevationAt(lngLat) {

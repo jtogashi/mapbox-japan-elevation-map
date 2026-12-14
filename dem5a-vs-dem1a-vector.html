@@ -11,6 +11,7 @@
   <script src="js/page-nav.js"></script>
   <script src="js/map-locale.js"></script>
   <script src="js/vector-compare.js"></script>
+  <script src="js/url-state.js"></script>
   <link href="css/common.css" rel="stylesheet">
   <style>
     #stage { position: absolute; inset: 0; overflow: hidden; background: #eef1f4; }
@@ -169,7 +170,21 @@
     const BANDS = VC.BANDS;
     const H_STEPS = [-1, 0, 1, 2, 3, 4, 5, 7, 10, 15, 20];
 
-    const state = { mode: 'swipe', paint: 'bands', h: 3, opacity: 0.7, outline: false, swipeX: null };
+    const DEFAULTS = { mode: 'swipe', paint: 'bands', h: 3, opacity: 0.7, outline: false };
+    // Settings kept in the URL query (?mode=side&paint=flood&h=5 ...) so a URL can be shared with them;
+    // the camera goes in the hash (#zoom/lat/lng). Missing or invalid values keep the defaults.
+    const URL_SCHEMA = {
+      mode: { type: 'enum', values: ['swipe', 'side'] },
+      paint: { type: 'enum', values: ['bands', 'flood'] },
+      h: { type: 'enum', values: H_STEPS.map(String) },
+      opacity: { type: 'number', min: 0, max: 1 },
+      outline: { type: 'bool' }
+    };
+    // h is one of H_STEPS: parse it as a string from that list, keep it as a number
+    const fromUrl = UrlState.parse(location.search, URL_SCHEMA);
+    if (fromUrl.h !== undefined) fromUrl.h = Number(fromUrl.h);
+    const state = { ...DEFAULTS, ...fromUrl, swipeX: null };
+    const updateUrl = UrlState.bind(state, DEFAULTS, URL_SCHEMA);
 
     const { bandLabel, floodColorExpr, floodOpacityExpr } = VC;
     const bandColorExpr = () => VC.bandColorExpr(BANDS);
@@ -186,6 +201,8 @@
         minZoom: 0,
         maxZoom: 20,
         attributionControl: key === 'b',
+        // Camera in the URL hash (map A only; B follows A). When the URL has one it wins over bounds.
+        hash: key === 'a',
         // Japanese labels and the Japanese worldview (js/map-locale.js)
         ...MapLocale.mapOptions()
       });
@@ -317,6 +334,7 @@
       maps.forEach((m) => m.resize());
       syncFrom(mapA, mapB);
       setSeg('mode', mode);
+      updateUrl();
     }
 
     window.addEventListener('resize', () => {
@@ -329,13 +347,15 @@
     }
     document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.v)));
 
-    document.querySelectorAll('#paint-mode button').forEach((b) => b.addEventListener('click', () => {
-      state.paint = b.dataset.v;
+    function setPaint(paint) {
+      state.paint = paint;
       setSeg('paint-mode', state.paint);
       document.getElementById('flood-row').hidden = state.paint !== 'flood';
       maps.forEach(applyPaint);
       renderLegend();
-    }));
+      updateUrl();
+    }
+    document.querySelectorAll('#paint-mode button').forEach((b) => b.addEventListener('click', () => setPaint(b.dataset.v)));
 
     const hInput = document.getElementById('h');
     hInput.max = H_STEPS.length - 1;
@@ -345,6 +365,7 @@
       document.getElementById('h-val').textContent = `${state.h} m`;
       maps.forEach(applyPaint);
       renderLegend();
+      updateUrl();
     }
     hInput.addEventListener('input', onH);
 
@@ -353,12 +374,14 @@
       state.opacity = Number(opInput.value);
       document.getElementById('op-val').textContent = `${Math.round(state.opacity * 100)}%`;
       maps.forEach(applyPaint);
+      updateUrl();
     }
     opInput.addEventListener('input', onOpacity);
 
     document.getElementById('outline').addEventListener('change', (e) => {
       state.outline = e.target.checked;
       maps.forEach(applyPaint);
+      updateUrl();
     });
 
     document.getElementById('fit').addEventListener('click', () => mapA.fitBounds(DATA_BOUNDS, { padding: fitPadding() }));
@@ -424,10 +447,13 @@
     maps.forEach((m) => m.on('mouseout', () => markers.forEach((mk) => mk.remove())));
 
     // ---- Init ----
-    setMode('swipe');
+    // Show the settings taken from the URL (or the defaults) in the controls
+    opInput.value = state.opacity;
+    document.getElementById('outline').checked = state.outline;
+    setMode(state.mode);
     onH();
     onOpacity();
-    renderLegend();
+    setPaint(state.paint);
     mapA.on('load', updateStatus);
   </script>
 </body>

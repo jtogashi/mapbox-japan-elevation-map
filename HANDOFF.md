@@ -82,6 +82,8 @@ mapbox-japan-elevation-raster-map/
 
 **ページの作り:** どのページも、操作パネルを `<div id="panel">` として左上（幅 310px）に置き、見た目は `css/common.css` で揃えています。`js/page-nav.js` がパネルの先頭にページ切り替えを入れます。ページの一覧は `PAGES` にあり、テスト（`tests/js/page-nav.test.js`）が、フォルダの HTML がすべて `PAGES` に入っていて、どのページも共通の CSS と切り替えを読んでいることを確かめます。比較ページは、パネルが地図に重なるので、データ範囲に合わせるときに左を空けています（スワイプのときだけ。左右に並べるときは地図が半分の幅なので空けません）（2026-12-14）。
 
+**URL で設定を共有:** どのページも、表示設定を URL のクエリに、地図の位置をハッシュ（GL JS の `hash: true`、比較ページは左の地図だけ）に入れます。共通の処理は `js/url-state.js`（`UrlState`）で、ページごとに項目の型と範囲（`URL_SCHEMA`）と初期値（`DEFAULTS`）を書きます。読み込み時に `UrlState.parse` で読み、不正な値は捨てて初期値に戻します。操作のたびに `UrlState.bind` が返す関数を呼ぶと、少し待ってから `history.replaceState` で URL を書き換えます（履歴は増やしません）。初期値と同じ項目と、知らない項目（`region` など）はそのままにします。ページに設定を足したら `URL_SCHEMA` と `DEFAULTS` にも足してください（2026-12-14）。
+
 **言語と worldview:** どのページも、地図に `...MapLocale.mapOptions()`（`language: 'ja'`、`worldview: 'JP'`）を渡し、`MapLocale.apply(map)` を呼びます（`js/map-locale.js`、2026-12-14）。
 - `worldview: 'JP'` を付けると、GL JS は TileJSON とタイルを `worldview=JP` で取ります。そのタイルの国境・国名などは `worldview` が `JP` か `all` のものだけになります。
 - ところが light-v11 の 17 レイヤー（国境・都道府県境・地名のラベルなど）は、条件が `["match", ["get", "worldview"], ["all", "US"], true, false]` に固定されています。オプションだけでは、日本の worldview の国境や国名が描かれません。
