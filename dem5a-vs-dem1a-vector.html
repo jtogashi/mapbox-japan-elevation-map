@@ -7,6 +7,7 @@
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.css" rel="stylesheet">
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.js"></script>
   <script src="config.js"></script>
+  <script src="js/token.js"></script>
   <script src="js/vector-compare.js"></script>
   <style>
     :root {
@@ -175,8 +176,8 @@
   </div>
 
   <script>
-    // Token comes from config.js (not committed; copy config.example.js)
-    mapboxgl.accessToken = window.MAPBOX_ACCESS_TOKEN;
+    // Token saved in this browser from the token dialog, else config.js (not committed; copy config.example.js)
+    mapboxgl.accessToken = MapboxToken.ensureToken();
 
     const TILESETS = {
       a: { url: 'mapbox://jtogashi.tsunami-dem5m-533946', label: '5m' },
@@ -249,6 +250,7 @@
     mapA.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     mapB.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'top-right');
     const maps = [mapA, mapB];
+    maps.forEach(MapboxToken.watch);
 
     // Keep both cameras in sync
     let syncing = false;

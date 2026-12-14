@@ -7,6 +7,7 @@
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.css" rel="stylesheet">
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.36.1/mapbox-gl.js"></script>
   <script src="config.js"></script>
+  <script src="js/token.js"></script>
   <script src="js/raster-viewer.js"></script>
   <style>
     :root {
@@ -136,8 +137,8 @@
   </div>
 
   <script>
-    // Token comes from config.js (not committed; copy config.example.js)
-    mapboxgl.accessToken = window.MAPBOX_ACCESS_TOKEN;
+    // Token saved in this browser from the token dialog, else config.js (not committed; copy config.example.js)
+    mapboxgl.accessToken = MapboxToken.ensureToken();
 
     // Regions to show, all built the same way (5A, 0.4" grid, z5-12). Choose with ?region=<key>;
     // the first entry is the default. A region is either one tileset (tileset + bounds) or several
@@ -188,6 +189,7 @@
       language: 'ja'
     });
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+    MapboxToken.watch(map);
     map.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     map.on('load', () => {

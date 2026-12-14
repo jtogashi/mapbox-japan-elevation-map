@@ -33,9 +33,10 @@ mapbox-japan-elevation-raster-map/
 ├── js/                          # ページの計算部分（DOM と地図を使わない関数）。各ページが <script> で読み、テストは Node で読む
 │   ├── raster-viewer.js         # dem5a-raster.html と dem10b-raster.html の共通部分（色・凡例・範囲・カーソル位置の値の取り出しなど）
 │   ├── vector-compare.js        # dem5a-vs-dem1a-vector.html の標高帯と式
-│   └── terrain-dem.js           # mapbox-terrain-dem-raster.html の Terrain-RGB のデコードとタイル座標
+│   ├── terrain-dem.js           # mapbox-terrain-dem-raster.html の Terrain-RGB のデコードとタイル座標
+│   └── token.js                 # 全ページ共通の Mapbox トークンの入力画面（localStorage に保存、config.js が予備）
 ├── config.example.js   # Mapbox トークンの設定の見本。config.js にコピーして使う
-├── config.js           # 実際のトークン（git の対象外）。各ページが読み込む
+├── config.js           # 実際のトークン（git の対象外、なくてもよい）。各ページが読み込む
 ├── data/                        # 元データ（国土地理院の zip）。重いので git 管理の対象外にする想定
 │   ├── DEM5A/
 │   ├── DEM10B/
@@ -74,7 +75,7 @@ mapbox-japan-elevation-raster-map/
 
 **ページの見方:** 公開トークンは localhost と 127.0.0.1 でしか使えないように制限してあります。ページは `file://` で開かず、`http://localhost:8765/xxx.html` で開いてください。
 
-**トークン:** トークンを git の履歴に残さないため、HTML には書かず `config.js` に置いています（`.gitignore` で除外）。新しく clone したときは `config.example.js` を `config.js` にコピーし、公開トークン（`pk.`）を入れてください。各ページは `config.js` を読み、`window.MAPBOX_ACCESS_TOKEN` を `mapboxgl.accessToken` に入れます。
+**トークン:** トークンを git の履歴に残さないため、HTML には書きません。各ページは `js/token.js` の `MapboxToken.ensureToken()` でトークンを決めます。順番は、画面の入力画面で入れて localStorage（キー `mapboxAccessToken`）に保存したもの → `config.js` の `window.MAPBOX_ACCESS_TOKEN`（`.gitignore` で除外。`config.example.js` をコピーして作る）です。どちらもないときは入力画面を出し、ページのスクリプトを例外で止めます（保存すると読み直します）。画面の上の真ん中の「Mapbox トークン」ボタンでいつでも入力画面を開けます。`MapboxToken.watch(map)` は、地図の読み込みが 401・403 で断られたときに入力画面を出します。`pk.` の形でないもの、`sk.`・`tk.` は保存できません（2026-12-14 追加）。
 
 ---
 

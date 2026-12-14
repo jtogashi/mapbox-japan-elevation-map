@@ -7,6 +7,7 @@
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet" />
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
   <script src="config.js"></script>
+  <script src="js/token.js"></script>
   <script src="js/terrain-dem.js"></script>
   <style>
     html, body, #map { margin: 0; height: 100%; }
@@ -37,8 +38,8 @@
   </div>
 
   <script>
-    // Token comes from config.js (not committed; copy config.example.js)
-    mapboxgl.accessToken = window.MAPBOX_ACCESS_TOKEN;
+    // Token saved in this browser from the token dialog, else config.js (not committed; copy config.example.js)
+    mapboxgl.accessToken = MapboxToken.ensureToken();
 
     // Rough bounding box of Japan; DEM tiles are only requested inside it
     const JAPAN_BOUNDS = [122.0, 20.0, 154.0, 46.0];
@@ -49,6 +50,8 @@
       center: [139.8, 35.65],
       zoom: 10
     });
+
+    MapboxToken.watch(map);
 
     const TD = window.TerrainDem;
     const DEM_URL = (z, x, y) => TD.demTileUrl(z, x, y, mapboxgl.accessToken);
