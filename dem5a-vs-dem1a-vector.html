@@ -9,6 +9,7 @@
   <script src="config.js"></script>
   <script src="js/token.js"></script>
   <script src="js/page-nav.js"></script>
+  <script src="js/map-locale.js"></script>
   <script src="js/vector-compare.js"></script>
   <link href="css/common.css" rel="stylesheet">
   <style>
@@ -184,8 +185,11 @@
         fitBoundsOptions: { padding: fitPadding() },
         minZoom: 0,
         maxZoom: 20,
-        attributionControl: key === 'b'
+        attributionControl: key === 'b',
+        // Japanese labels and the Japanese worldview (js/map-locale.js)
+        ...MapLocale.mapOptions()
       });
+      MapLocale.apply(map);
       map.on('load', () => {
         const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol');
         const before = firstSymbol ? firstSymbol.id : undefined;

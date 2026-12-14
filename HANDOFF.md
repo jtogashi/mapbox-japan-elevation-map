@@ -35,7 +35,8 @@ mapbox-japan-elevation-raster-map/
 │   ├── vector-compare.js        # dem5a-vs-dem1a-vector.html の標高帯と式
 │   ├── terrain-dem.js           # mapbox-terrain-dem-raster.html の Terrain-RGB のデコードとタイル座標
 │   ├── token.js                 # 全ページ共通の Mapbox トークンの入力画面（localStorage に保存、config.js が予備）
-│   └── page-nav.js              # 全ページ共通のページ切り替え（パネルの上に出す）。ページを足したら PAGES に加える
+│   ├── page-nav.js              # 全ページ共通のページ切り替え（パネルの上に出す）。ページを足したら PAGES に加える
+│   └── map-locale.js            # 全ページ共通の背景地図の言語（ja）と worldview（JP）
 ├── css/common.css               # 全ページ共通の見た目（左上の操作パネル、ボタン、凡例、ページ切り替え）
 ├── config.example.js   # Mapbox トークンの設定の見本。config.js にコピーして使う
 ├── config.js           # 実際のトークン（git の対象外、なくてもよい）。各ページが読み込む
@@ -79,6 +80,12 @@ mapbox-japan-elevation-raster-map/
 
 **ページの作り:** どのページも、操作パネルを `<div id="panel">` として左上（幅 310px）に置き、見た目は `css/common.css` で揃えています。`js/page-nav.js` がパネルの先頭にページ切り替えを入れます。ページの一覧は `PAGES` にあり、テスト（`tests/js/page-nav.test.js`）が、フォルダの HTML がすべて `PAGES` に入っていて、どのページも共通の CSS と切り替えを読んでいることを確かめます。比較ページは、パネルが地図に重なるので、データ範囲に合わせるときに左を空けています（スワイプのときだけ。左右に並べるときは地図が半分の幅なので空けません）（2026-12-14）。
 
+**言語と worldview:** どのページも、地図に `...MapLocale.mapOptions()`（`language: 'ja'`、`worldview: 'JP'`）を渡し、`MapLocale.apply(map)` を呼びます（`js/map-locale.js`、2026-12-14）。
+- `worldview: 'JP'` を付けると、GL JS は TileJSON とタイルを `worldview=JP` で取ります。そのタイルの国境・国名などは `worldview` が `JP` か `all` のものだけになります。
+- ところが light-v11 の 17 レイヤー（国境・都道府県境・地名のラベルなど）は、条件が `["match", ["get", "worldview"], ["all", "US"], true, false]` に固定されています。オプションだけでは、日本の worldview の国境や国名が描かれません。
+- そこで `apply` が、スタイルを読み込むたびに、この条件を `["all", "JP"]` に書き換えます（`setFilter`）。書き換えたあとは、大陸側の国境・係争中の境界・国名が `JP` の地物で描かれることをブラウザで確かめました。
+- 北方領土のあたりの国境は海上の線なので、スタイルの条件（`maritime` が `false` のものだけ）で元から描かれません。
+
 **トークン:** トークンを git の履歴に残さないため、HTML には書きません。各ページは `js/token.js` の `MapboxToken.ensureToken()` でトークンを決めます。順番は、画面の入力画面で入れて localStorage（キー `mapboxAccessToken`）に保存したもの → `config.js` の `window.MAPBOX_ACCESS_TOKEN`（`.gitignore` で除外。`config.example.js` をコピーして作る）です。どちらもないときは入力画面を出し、ページのスクリプトを例外で止めます（保存すると読み直します）。画面の上の真ん中の「Mapbox トークン」ボタンでいつでも入力画面を開けます。`MapboxToken.watch(map)` は、地図の読み込みが 401・403 で断られたときに入力画面を出します。`pk.` の形でないもの、`sk.`・`tk.` は保存できません（2026-12-14 追加）。
 
 ---
@@ -111,7 +118,7 @@ mapbox-japan-elevation-raster-map/
 - ラスタータイルを URL で直接取るときは、`jobid` を付けないとエラーになります。
 - `dem5a-raster.html` だけの工夫（2026-12-10）:
   - ベーススタイルの `water` と `waterway` を標高レイヤーのすぐ上に移し、`bridge-*` をさらにその上に戻しています。5A の海や川の中の値（港の底など）を隠すためです。
-  - 地図は `maxBounds: [[120, 19], [156, 47]]` で日本の周りだけ動かせるようにし、`language: 'ja'` で地名を日本語にしています。GL JS v3 は低いズームで地球儀表示になり、そこでは `maxBounds` が効かないので、`projection: 'mercator'` に固定しています。
+  - 地図は `maxBounds: [[120, 19], [156, 47]]` で日本の周りだけ動かせるようにしています。地名の日本語化は、今は全ページ共通の `js/map-locale.js` で行います（下の「言語と worldview」）。GL JS v3 は低いズームで地球儀表示になり、そこでは `maxBounds` が効かないので、`projection: 'mercator'` に固定しています。
   - 市区町村の境界は、ベーススタイルの `composite` ソース（Mapbox Streets v8）の `admin` レイヤーのうち `admin_level 2` の線です。日本ではこれが市区町村にあたり、政令市の区の境界も入っています。z8 以上で、標高・水面より上、地名より下に細い点線で描きます。パネルのチェックボックスで消せます。
   - 都道府県の境界（スタイルの `admin-1-boundary` と、その下の淡い縁取り `admin-1-boundary-bg`）は、スタイルのままだと標高の塗りの下に隠れて、市区町村より薄く見えていました。市区町村の線より上に移し、濃い色の実線にして、市区町村より太くしています。
   - 出典として、国土地理院の基盤地図情報ダウンロードサービス（数値標高モデルの検索画面 `https://service.gsi.go.jp/kiban/app/map/?search=dem`）へのリンクを、パネルの下と地図右下の帰属表示（`customAttribution`）の両方に入れています。

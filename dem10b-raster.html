@@ -9,6 +9,7 @@
   <script src="config.js"></script>
   <script src="js/token.js"></script>
   <script src="js/page-nav.js"></script>
+  <script src="js/map-locale.js"></script>
   <script src="js/raster-viewer.js"></script>
   <link href="css/common.css" rel="stylesheet">
   <style>
@@ -146,11 +147,12 @@
       maxBounds: [[120.0, 19.0], [156.0, 47.0]],
       projection: 'mercator',
       maxZoom: 18,
-      // Japanese place names and UI strings
-      language: 'ja'
+      // Japanese labels and the Japanese worldview (js/map-locale.js)
+      ...MapLocale.mapOptions()
     });
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
     MapboxToken.watch(map);
+    MapLocale.apply(map);
     map.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     map.on('load', () => {

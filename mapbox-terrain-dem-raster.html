@@ -9,6 +9,7 @@
   <script src="config.js"></script>
   <script src="js/token.js"></script>
   <script src="js/page-nav.js"></script>
+  <script src="js/map-locale.js"></script>
   <script src="js/terrain-dem.js"></script>
   <link href="css/common.css" rel="stylesheet">
   <style>
@@ -59,10 +60,13 @@
       container: 'map',
       style: 'mapbox://styles/mapbox/light-v11',
       center: [139.8, 35.65],
-      zoom: 10
+      zoom: 10,
+      // Japanese labels and the Japanese worldview (js/map-locale.js)
+      ...MapLocale.mapOptions()
     });
 
     MapboxToken.watch(map);
+    MapLocale.apply(map);
 
     const TD = window.TerrainDem;
     const DEM_URL = (z, x, y) => TD.demTileUrl(z, x, y, mapboxgl.accessToken);
