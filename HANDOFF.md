@@ -25,6 +25,7 @@ Mapbox アカウント: `jtogashi`
 ```
 mapbox-japan-elevation-raster-map/
 ├── HANDOFF.md          # このメモ
+├── README.md           # ページを使う人向けの説明（各ページの見方）
 ├── dem5a-raster.html            # 全国 5A（z12）のラスタービューア。5 地域のタイルセットを重ねる。H 以下／浸水深／標高帯、カーソル位置の標高
 ├── dem10b-raster.html           # 南西諸島 10B（z13）のラスタービューア。dem5a-raster.html と同じ作り（設定の REGIONS だけが違う）
 ├── dem5a-vs-dem1a-vector.html   # 533946 の 5m と 1m のベクタータイルセット（標高帯ポリゴン）を比較（スワイプ／左右並べ、カメラ連動）
