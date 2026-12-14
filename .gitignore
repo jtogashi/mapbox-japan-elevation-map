@@ -15,3 +15,6 @@ config.js
 
 # Python bytecode (created by tests)
 __pycache__/
+
+# GitHub Pages build output (scripts/build_pages.js)
+_site/

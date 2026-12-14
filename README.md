@@ -140,6 +140,34 @@
 
 ---
 
+## GitHub Pages で公開する
+
+`main` に push すると、GitHub Actions（`.github/workflows/pages.yml`）がページを GitHub Pages に公開します。公開されるのは 4 つのページと `js/`・`css/`、それに次の `config.js` と、トップを全国 5A のページへ送る `index.html` だけです。元データ・レシピ・スクリプト・メモは公開されません。
+
+Mapbox のトークンはリポジトリのシークレット `MAPBOX_PUBLIC_TOKEN` から読み、公開するときに `config.js` に書き込みます。
+
+### 最初に一度だけやること
+
+1. GitHub にリポジトリを作り、このリポジトリを push します。
+2. リポジトリの **Settings → Pages** で、**Source** を「**GitHub Actions**」にします。
+3. Mapbox の[アクセストークンのページ](https://console.mapbox.com/account/access-tokens/)で、公開用の公開トークン（`pk.`）を作ります。**URL 制限**に Pages のアドレス（`https://<ユーザー名>.github.io/<リポジトリ名>/`）を入れてください。
+4. リポジトリの **Settings → Secrets and variables → Actions** で、**New repository secret** を押し、名前 `MAPBOX_PUBLIC_TOKEN`、値に 3 のトークンを入れます。
+5. `main` に push するか、**Actions** タブの「Deploy to GitHub Pages」で **Run workflow** を押します。終わると `https://<ユーザー名>.github.io/<リポジトリ名>/` で開けます。
+
+### 気をつけること
+
+- **公開した `config.js` は誰でも読めます。** シークレットに入れても、ブラウザで使うトークンは公開されます。必ず URL 制限をかけた公開トークン（`pk.`）を使ってください。秘密トークン（`sk.`）を入れると、公開の処理が止まります（トークンそのものはログに出しません）。
+- シークレットが空のときは `config.js` を作りません。ページを開くと、トークンの入力画面が出ます。
+- トークンを変えたら、シークレットを書き換えてから、もう一度 **Run workflow** を押します。
+- 公開の前に `js/` のテストを実行し、失敗したら公開しません。
+- 手元で同じものを作るときは、次のコマンドで `_site/` に書き出せます（`_site/` は git に入りません）。
+  ```bash
+  MAPBOX_PUBLIC_TOKEN=pk.xxxx node scripts/build_pages.js _site
+  ```
+- 非公開のリポジトリで Pages を使うには、GitHub の有料プランが必要です。
+
+---
+
 ## データの出典
 
 - 国土地理院 [基盤地図情報 数値標高モデル](https://service.gsi.go.jp/kiban/app/map/?search=dem)（5m メッシュ 5A、10m メッシュ 10B、1m メッシュ 1A）を加工して作成。

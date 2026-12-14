@@ -51,7 +51,8 @@ mapbox-japan-elevation-raster-map/
 │                                               # 全国 5A の地域ごとのレシピ（z5–12。p5 だけ offset -200）
 ├── scripts/
 │   ├── fgd_zip_to_tif.py        # zip を展開せずに読み、2 次メッシュごとの GeoTIFF にする（標高で切る・切った所に決まった値を入れる・粗くする・並列）
-│   └── fgd_dem_to_asc.py        # GML → ESRI ASCII グリッド（正規表現で読むので XSD は不要）
+│   ├── fgd_dem_to_asc.py        # GML → ESRI ASCII グリッド（正規表現で読むので XSD は不要）
+│   └── build_pages.js           # GitHub Pages に出すファイルを集め、シークレットのトークンから config.js を作る
 ├── tests/                       # scripts/ とレシピのテスト（unittest。合成した小さな GML・zip で動かす）
 │   └── js/                      # js/ のテスト（node --test）
 ├── build/
@@ -69,6 +70,7 @@ mapbox-japan-elevation-raster-map/
 │       └── tif/
 │           ├── dem10b.tif / dem10b.vrt   # 10B だけを 0.4 秒格子で 1 枚にしたもの（58MB）。10B タイルセットの入力
 │           └── （ほかのファイル）        # §5 の試みで作った 2 バンド GeoTIFF とその中間ファイル。今は使っていない
+├── .github/workflows/pages.yml   # main への push で GitHub Pages に公開（js/ のテスト → build_pages.js → deploy）
 └── .claude/launch.json   # "static": python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
@@ -85,6 +87,14 @@ mapbox-japan-elevation-raster-map/
 - ところが light-v11 の 17 レイヤー（国境・都道府県境・地名のラベルなど）は、条件が `["match", ["get", "worldview"], ["all", "US"], true, false]` に固定されています。オプションだけでは、日本の worldview の国境や国名が描かれません。
 - そこで `apply` が、スタイルを読み込むたびに、この条件を `["all", "JP"]` に書き換えます（`setFilter`）。書き換えたあとは、大陸側の国境・係争中の境界・国名が `JP` の地物で描かれることをブラウザで確かめました。
 - 北方領土のあたりの国境は海上の線なので、スタイルの条件（`maritime` が `false` のものだけ）で元から描かれません。
+
+**GitHub Pages:** `.github/workflows/pages.yml` が、`main` への push（または手動の Run workflow）で公開します（2026-12-14）。
+- 流れ: `js/` のテスト → `scripts/build_pages.js _site` → `upload-pages-artifact` → `deploy-pages`。
+- `build_pages.js` は、`PAGES` の HTML、`js/*.js`、`css/*.css` をコピーします。シークレット `MAPBOX_PUBLIC_TOKEN` から `config.js` を書き、トップの `index.html`（`PAGES` の先頭へ移るだけ）を作ります。
+- トークンは `js/token.js` の `checkToken` で確かめ、`pk.` 以外なら止まります。エラーの文にトークンは入れません。シークレットが空なら `config.js` は作らず、警告を出します（ページはトークンの入力画面を出します）。
+- 公開した `config.js` は誰でも読めるので、Pages のアドレスに URL 制限をかけた公開トークンを使います。手元用（localhost 制限）とは別のトークンにするのが安全です。
+- 2026-12-14 の時点で、このリポジトリには GitHub のリモートがなく、ワークフローはまだ GitHub で動かしていません。手元で `_site/` を作り、`http://localhost:8765/_site/` で開いて、サブパスでもトップから全国 5A のページへ移り、地図とページ切り替えが動くことを確かめただけです。
+- Actions の版（2026-12-14 時点の最新）: checkout v7、setup-node v7、configure-pages v6、upload-pages-artifact v5、deploy-pages v5。
 
 **トークン:** トークンを git の履歴に残さないため、HTML には書きません。各ページは `js/token.js` の `MapboxToken.ensureToken()` でトークンを決めます。順番は、画面の入力画面で入れて localStorage（キー `mapboxAccessToken`）に保存したもの → `config.js` の `window.MAPBOX_ACCESS_TOKEN`（`.gitignore` で除外。`config.example.js` をコピーして作る）です。どちらもないときは入力画面を出し、ページのスクリプトを例外で止めます（保存すると読み直します）。画面の上の真ん中の「Mapbox トークン」ボタンでいつでも入力画面を開けます。`MapboxToken.watch(map)` は、地図の読み込みが 401・403 で断られたときに入力画面を出します。`pk.` の形でないもの、`sk.`・`tk.` は保存できません（2026-12-14 追加）。
 
@@ -316,7 +326,7 @@ build/japan-mark50/run_publish.sh p1-kyushu p2-chubu-w p3-kinki p4-kanto-tohoku 
 /opt/homebrew/opt/python@3.13/bin/python3.13 -m unittest discover -s tests -v
 node --test tests/js/*.test.js
 ```
-- 1 行目は `scripts/` とレシピ、2 行目は `js/` のテストです。`scripts/`・`recipes/`・`js/` を変えたら実行してください。どちらも数秒〜10 秒ほどで終わり、`data/` と `build/` には触りません。
+- 1 行目は `scripts/` とレシピ、2 行目は `js/` と `scripts/build_pages.js` のテストです。`scripts/`・`recipes/`・`js/` を変えたら実行してください。どちらも数秒〜10 秒ほどで終わり、`data/` と `build/` には触りません。
 - numpy・GDAL を使うテストは、それらが入っていない `python3` で実行すると skip されます。全部を動かすには上の `python3.13` を使います。
 - レシピのテスト（`tests/test_recipes.py`）は `tilesets validate-recipe` で全レシピを Tilesets API に検証させます。`tilesets` コマンドと `MAPBOX_ACCESS_TOKEN` がないと skip されます。`validate-recipe` は不正なレシピでも終了コード 0 を返すので、出力の `"valid"` を見ています。
 - Node は 22 で、npm のパッケージは使っていません（`node:test` だけ）。Node 22 の `--test` はフォルダを受け付けないので、上のようにファイルのパターンで渡します。
